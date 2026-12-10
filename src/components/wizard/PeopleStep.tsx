@@ -186,7 +186,10 @@ export function PeopleStep({
               <div className="flex flex-wrap gap-2">
                 {doc.items.map((it) => {
                   const on = it.assigned.includes(p.id);
-                  const k = it.assigned.filter((a) => doc.people.some((x) => x.id === a)).length;
+                  const sharers = doc.people.filter((x) => it.assigned.includes(x.id));
+                  const k = sharers.length;
+                  const weight = (id: string) => it.shares?.[id] ?? 1;
+                  const total = sharers.reduce((n, x) => n + weight(x.id), 0);
                   return (
                     <button
                       key={it.id}
@@ -200,7 +203,9 @@ export function PeopleStep({
                         {it.qty > 1 && `${it.qty}× `}
                         {it.name || "Unnamed item"}
                       </span>
-                      {on && k > 1 && <span className="opacity-70">÷{k}</span>}
+                      {on && k > 1 && (
+                        <span className="opacity-70">{total === k ? `÷${k}` : `${weight(p.id)}/${total}`}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -208,6 +213,45 @@ export function PeopleStep({
             </div>
           ))}
           <p className="px-5 text-[13px] text-ink-2">Shared dishes split between everyone who ticked them.</p>
+          {doc.items.some((it) => (it.qty > 1 && it.qty <= MAX_SPLIT_QTY) || it.assigned.length > 1) && (
+            <>
+              <p className="px-5 pt-2 text-[13px] font-semibold text-ink-2">Split a dish</p>
+              <ul className="card rows overflow-hidden">
+                {doc.items.map((it) => {
+                  const who = doc.people.filter((p) => it.assigned.includes(p.id));
+                  const canSplit = it.qty > 1 && it.qty <= MAX_SPLIT_QTY;
+                  if (!canSplit && who.length < 2) return null;
+                  const uneven = who.some((p) => (it.shares?.[p.id] ?? 1) > 1);
+                  return (
+                    <li key={it.id} className="px-5 py-3">
+                      <p className="truncate font-semibold">
+                        {it.qty > 1 && <span className="text-ink-2">{it.qty}× </span>}
+                        {it.name || "Unnamed item"}
+                        {who.length > 1 && (
+                          <span className="text-[13px] font-normal text-ink-2">
+                            {" "}
+                            · {uneven ? who.map((p) => `${p.name} ${it.shares?.[p.id] ?? 1}`).join(" · ") : `÷${who.length}`}
+                          </span>
+                        )}
+                      </p>
+                      <div className="flex flex-wrap gap-x-5">
+                        {canSplit && (
+                          <button type="button" className="btn-ghost min-h-11 px-0 text-[15px]" onClick={() => setDoc((d) => splitItem(d, it.id))}>
+                            <Rows3 size={18} {...ICON} aria-hidden /> Split into {it.qty} items
+                          </button>
+                        )}
+                        {who.length > 1 && (
+                          <button type="button" className="btn-ghost min-h-11 px-0 text-[15px]" onClick={() => setSharesFor(it.id)}>
+                            <SlidersHorizontal size={18} {...ICON} aria-hidden /> {uneven ? "Change shares" : "Split unevenly"}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
         </Section>
       )}
 
