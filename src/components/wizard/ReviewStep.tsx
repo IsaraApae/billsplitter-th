@@ -41,7 +41,7 @@ export function ReviewStep({
 
   // A QR picture for this bill only: its own upload, so the one in Me stays.
   // ponytail: a replaced picture's old upload isn't deleted; clean up if storage ever matters.
-  async function uploadBillQr(file: File | undefined) {
+  async function uploadBillQr(file: File | undefined, forPayer = false) {
     if (!file) return;
     setUploadError(null);
     setUploading(true);
@@ -51,7 +51,13 @@ export function ReviewStep({
       const res = await fetch("/api/qr", { method: "POST", body: fd });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message ?? `Upload failed (${res.status}).`);
-      setDoc((d) => ({ ...d, payment: { ...d.payment, qrMode: "upload", ownerId: data.ownerId, promptpay: "", custom: true } }));
+      setDoc((d) =>
+        forPayer
+          ? d.paidBy
+            ? { ...d, paidBy: { ...d.paidBy, qrMode: "upload", ownerId: data.ownerId } }
+            : d
+          : { ...d, payment: { ...d.payment, qrMode: "upload", ownerId: data.ownerId, promptpay: "", custom: true } },
+      );
     } catch (e) {
       setUploadError((e as Error).message || "Couldn't upload it.");
     } finally {
@@ -181,7 +187,54 @@ export function ReviewStep({
               );
             })}
           </div>
-          {payer && payerPerson && (
+          {payer && payerPerson && doc.currency === "THB" && (
+            <Segmented<"picture" | "number">
+              label={`${payerPerson.name}'s QR`}
+              value={payer.qrMode === "upload" ? "picture" : "number"}
+              onChange={(v) => setDoc((d) => (d.paidBy ? { ...d, paidBy: { ...d.paidBy, qrMode: v === "picture" ? "upload" : "generate" } } : d))}
+              options={[
+                { value: "picture", label: "QR picture" },
+                { value: "number", label: "Number" },
+              ]}
+            />
+          )}
+          {payer && payerPerson && payer.qrMode === "upload" && doc.currency === "THB" ? (
+            <div className="card space-y-3 p-5">
+              <div className="flex items-center gap-4">
+                {payer.ownerId ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={qrImageUrl(payer.ownerId, 1)}
+                    alt={`${payerPerson.name}'s QR picture`}
+                    className="size-24 shrink-0 rounded-[8px] bg-white object-contain p-1"
+                  />
+                ) : (
+                  <span className="grid size-24 shrink-0 place-items-center rounded-[8px] bg-[var(--field)] text-ink-3">
+                    <QrCode size={32} {...ICON} aria-hidden />
+                  </span>
+                )}
+                <label className={cx("btn-secondary min-w-0 flex-1", uploading && "opacity-60")}>
+                  {uploading ? "Uploading…" : payer.ownerId ? "Change picture" : "Upload QR picture"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      void uploadBillQr(e.target.files?.[0], true);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+              {uploadError && <Callout tone="error">{uploadError}</Callout>}
+              <p className="px-1 text-[13px] text-ink-2">
+                {payer.ownerId
+                  ? `Everyone, you too, pays ${payerPerson.name} their share with this QR.`
+                  : `A screenshot of ${payerPerson.name}'s QR from their bank app.`}
+              </p>
+            </div>
+          ) : payer && payerPerson && (
             <div className="card space-y-2 p-5">
               <label className="block px-1 text-[13px] font-semibold text-ink-2" htmlFor="payer-pp">
                 {payerPerson.name}&apos;s PromptPay, for everyone&apos;s QR

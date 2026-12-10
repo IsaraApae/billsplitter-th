@@ -1,6 +1,8 @@
 "use client";
 
+import { effectiveQrMode } from "../promptpay";
 import type { PaymentInfo, Person, SplitDoc } from "../types";
+import { getProfile, paymentFromProfile } from "./profile";
 import { getEditToken, getHistory, historyFromDoc, load, patchHistory, save, type HistoryEntry } from "./storage";
 
 type Look = Pick<Person, "name" | "emoji" | "color">;
@@ -77,6 +79,23 @@ export function payEverywhere(payment: PaymentInfo): Promise<number> {
     // A QR set for one bill on Review stays.
     (doc) => (doc.payment.custom || same(doc.payment) ? null : { ...doc, payment }),
   );
+}
+
+/**
+ * When the app opens: bills this device shared without a QR get the one from
+ * Me, e.g. a QR added in Me before Me updated older bills. Once per QR.
+ */
+export async function catchUpPay(): Promise<void> {
+  const payment = paymentFromProfile(getProfile());
+  if (effectiveQrMode(payment, "THB") === "none" || !navigator.onLine) return;
+  const key = JSON.stringify(payment);
+  if (load("bs:paySynced", "") === key) return;
+  await rewriteSplits(
+    getHistory().filter((h) => getEditToken(h.id)),
+    (doc) =>
+      doc.currency === "THB" && effectiveQrMode(doc.payment, "THB") === "none" && !doc.payment.custom ? { ...doc, payment } : null,
+  );
+  save("bs:paySynced", key);
 }
 
 /** Rewrites the shared splits `change` alters (null: leave it), a few at a time; how many changed. */

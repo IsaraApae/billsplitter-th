@@ -117,7 +117,13 @@ export interface SplitDoc {
    * A friend paid the bill instead of the organiser: everyone, the organiser
    * too, pays them their share (with their PromptPay). Absent = the organiser paid.
    */
-  paidBy?: { personId: string; promptpay?: string };
+  paidBy?: {
+    personId: string;
+    promptpay?: string;
+    /** "upload": their QR picture (`ownerId`, uploaded for this bill); else made from `promptpay`. */
+    qrMode?: "upload" | "generate";
+    ownerId?: string;
+  };
   /**
    * Paid for everyone (a deposit, voucher or gift card), minor units:
    * taken off the whole bill after service and VAT, so everyone's share is

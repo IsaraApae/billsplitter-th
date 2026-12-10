@@ -13,12 +13,11 @@ import { billDate } from "@/lib/draft";
 import { ME_ID, organiserFirstByName } from "@/lib/friends";
 import { formatStep, wholeUnitName } from "@/lib/money";
 import { splitVersion } from "@/lib/shareVersion";
-import { accountNumber, formatPromptPayId, isValidPromptPayId } from "@/lib/promptpay";
+import { accountNumber, formatPromptPayId } from "@/lib/promptpay";
 import {
   keyStatus,
   paidAtRestaurant,
   parseTransferKey,
-  payerPromptPay,
   paymentSummary,
   billPayer,
   settlesDirectly,
@@ -27,7 +26,7 @@ import {
 } from "@/lib/settle";
 import { splitLabel, type SplitDoc } from "@/lib/types";
 import { Breakdown } from "./Breakdown";
-import { PayQr, usePrefetchQr, type PayQrSource } from "./PayQr";
+import { PayQr, payerQr, usePrefetchQr, type PayQrSource } from "./PayQr";
 import { PersonCard } from "./PersonCard";
 import { PaidMark, PaymentSheet, type PaidStatus, type PaymentInput, type SlipInfo } from "./Payments";
 import { ShareButtons } from "./ShareButtons";
@@ -171,8 +170,7 @@ export function SharedView({
   // Paying someone who isn't the organiser: their own PromptPay, if they gave one.
   const moveQr = (t: { to: string }): PayQrSource | null => {
     if (t.to === ME_ID) return qr;
-    const p = payerPromptPay(doc, t.to);
-    return p && isValidPromptPayId(p) ? { mode: "generate", promptpay: p } : null;
+    return payerQr(doc, t.to);
   };
 
   useEffect(() => {
