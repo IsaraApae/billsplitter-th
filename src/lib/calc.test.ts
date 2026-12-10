@@ -33,6 +33,37 @@ function base(over: Partial<CalcInput> = {}): CalcInput {
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const totals = (r: ReturnType<typeof calculate>) => r.people.map((p) => p.total);
 
+describe("split by shares", () => {
+  const input = (shares?: Record<string, number>) =>
+    base({
+      mode: "shares",
+      shares,
+      items: [item("food", 100000, []), item("drinks", 20000, [])],
+      service: { enabled: true, rateBp: 1000 },
+      vat: { enabled: true, rateBp: 700 },
+    });
+
+  it("splits the whole bill, service and VAT by each person's shares", () => {
+    const r = calculate(input({ a: 2 }));
+    expect(r.complete).toBe(true);
+    expect(r.total).toBe(141240); // 1,200 + 10% service + 7% VAT
+    expect(sum(totals(r))).toBe(r.total);
+    expect(totals(r)).toEqual([70620, 35310, 35310]); // 2 : 1 : 1
+    expect(r.people[0].service).toBe(2 * r.people[1].service);
+  });
+
+  it("is an equal split when everyone has one share", () => {
+    const r = calculate(input());
+    expect(Math.max(...totals(r)) - Math.min(...totals(r))).toBeLessThanOrEqual(1);
+    expect(sum(totals(r))).toBe(r.total);
+  });
+
+  it("ignores who items were assigned to", () => {
+    const r = calculate({ ...input({ c: 3 }), items: [item("food", 50000, ["a"])], service: off, vat: off });
+    expect(totals(r)).toEqual([10000, 10000, 30000]);
+  });
+});
+
 describe("allocate", () => {
   it("sums exactly and gives leftovers to the largest remainders", () => {
     expect(allocate(100, [1, 1, 1])).toEqual([34, 33, 33]);

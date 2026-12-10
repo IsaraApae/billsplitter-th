@@ -20,7 +20,8 @@ export const splitDocSchema = z
     createdAt: z.iso.datetime(),
     date: z.iso.date().optional(),
     currency: z.enum(CURRENCIES),
-    mode: z.enum(["equal", "itemized"]),
+    mode: z.enum(["equal", "itemized", "shares"]),
+    shares: z.record(id, z.number().int().min(1).max(99)).optional(),
     people: z
       .array(
         z.object({
@@ -104,5 +105,8 @@ export function parseSplitDoc(input: unknown): { ok: true; doc: SplitDoc } | { o
   });
   doc.discount.itemIds = doc.discount.itemIds.filter((i) => itemIds.has(i));
   if (doc.prepaid) doc.prepaid = doc.prepaid.filter((p) => ids.has(p.personId) && p.amount > 0);
+  // Shares of people still on the bill, only those other than 1.
+  const shares = doc.shares && Object.entries(doc.shares).filter(([pid, n]) => ids.has(pid) && n !== 1);
+  doc.shares = shares && shares.length > 0 ? Object.fromEntries(shares) : undefined;
   return { ok: true, doc };
 }

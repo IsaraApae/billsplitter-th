@@ -106,7 +106,11 @@ export function PersonCard({
               ))}
             </ul>
           ) : (
-            <p className="text-ink-2">Equal share of the whole bill ({person.items.length} items).</p>
+            <p className="text-ink-2">
+              {mode === "shares" && person.items[0]
+                ? `${person.items[0].shares} of ${person.items[0].totalShares} shares of the whole bill (${person.items.length} items).`
+                : `Equal share of the whole bill (${person.items.length} items).`}
+            </p>
           )}
           <dl className="mt-3 space-y-1 border-t border-dashed border-[var(--line)] pt-3 text-ink-2">
             <Row k="Items" v={<Money value={person.subtotal} currency={currency} />} />

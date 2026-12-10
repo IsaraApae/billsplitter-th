@@ -2,7 +2,7 @@
 
 import { Check, Rows3, SlidersHorizontal, UserPlus, UsersRound, X } from "lucide-react";
 import { useState } from "react";
-import type { CalcResult } from "@/lib/calc";
+import { shareCount, type CalcResult } from "@/lib/calc";
 import { ensureFriend } from "@/lib/client/friendsStore";
 import { MAX_SPLIT_QTY, splitItem } from "@/lib/draft";
 import { ME_ID } from "@/lib/friends";
@@ -160,9 +160,40 @@ export function PeopleStep({
           options={[
             { value: "equal", label: "Split equally" },
             { value: "itemized", label: "By item" },
+            { value: "shares", label: "By people" },
           ]}
         />
       </Section>
+
+      {doc.mode === "shares" && doc.people.length > 0 && (
+        <Section title="Shares per person">
+          <ul className="card rows overflow-hidden">
+            {doc.people.map((p, i) => (
+              <li key={p.id} className="flex min-h-[60px] items-center gap-3 py-2 pr-3 pl-5">
+                <Avatar person={p} size={32} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{p.name || "Unnamed"}</span>
+                  <Money value={calc.people[i]?.payable ?? 0} currency={currency} className="text-[13px] text-ink-2" />
+                </span>
+                <QtyStepper
+                  label={`${p.name}'s shares`}
+                  value={shareCount(doc.shares, p.id)}
+                  onChange={(n) =>
+                    setDoc((d) => {
+                      const shares = { ...d.shares, [p.id]: Math.min(99, n) };
+                      if (n <= 1) delete shares[p.id];
+                      return { ...d, shares: Object.keys(shares).length > 0 ? shares : undefined };
+                    })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+          <p className="px-5 text-[13px] text-ink-2">
+            The whole bill, with service and VAT, splits by shares. E.g. give a couple 2.
+          </p>
+        </Section>
+      )}
 
       {doc.mode === "equal" && doc.people.length > 0 && (
         <div className="card p-6 text-center">
