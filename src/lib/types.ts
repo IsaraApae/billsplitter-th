@@ -107,6 +107,11 @@ export interface SplitDoc {
   /** Friends who paid part of the bill themselves; the organiser paid the rest. */
   prepaid?: Prepaid[];
   /**
+   * A friend paid the bill instead of the organiser: everyone, the organiser
+   * too, pays them their share (with their PromptPay). Absent = the organiser paid.
+   */
+  paidBy?: { personId: string; promptpay?: string };
+  /**
    * Paid for everyone (a deposit, voucher or gift card), minor units:
    * taken off the whole bill after service and VAT, so everyone's share is
    * smaller, the organiser's too. Absent = none.

@@ -4,17 +4,18 @@ import { ChevronRight, QrCode } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { CalcResult } from "@/lib/calc";
+import { friendPromptPay } from "@/lib/client/friendsStore";
 import { getProfile, paymentFromProfile, qrImageUrl, saveProfile } from "@/lib/client/profile";
 import { totalMismatch } from "@/lib/draft";
 import { wholeUnitName } from "@/lib/money";
 import { organiserFirstByName } from "@/lib/friends";
 import { effectiveQrMode, formatPromptPayId, isValidPromptPayId, normalizePromptPayInput } from "@/lib/promptpay";
-import { settlesDirectly, transfers } from "@/lib/settle";
+import { billPayer, settlesDirectly, transfers } from "@/lib/settle";
 import type { SplitDoc } from "@/lib/types";
 import { Breakdown } from "../Breakdown";
 import { PersonCard, TapHint } from "../PersonCard";
 import { asShare, TransferRow } from "../Transfers";
-import { Callout, ICON, Money, Section } from "../ui";
+import { Avatar, Callout, ICON, Money, Section, cx } from "../ui";
 import type { SetDoc } from "./Wizard";
 
 export function ReviewStep({
@@ -35,6 +36,9 @@ export function ReviewStep({
   const numberOk = isValidPromptPayId(number);
   const printedTotal = doc.receipt.total;
   const direct = settlesDirectly(doc);
+  const payer = billPayer(doc);
+  const payerPerson = payer && doc.people.find((p) => p.id === payer.personId);
+  const payerPp = payer?.promptpay ?? "";
 
   return (
     <div className="space-y-6">
@@ -129,66 +133,120 @@ export function ReviewStep({
         </Section>
       )}
 
-      <Section title="How you get paid">
-        {noQr && doc.currency === "THB" && (
-          <div className="card space-y-3 p-5">
-            {numberOk ? (
-              <Callout tone="success">Friends get a QR with their amount.</Callout>
-            ) : (
-              <Callout tone="warn">Friends won&apos;t get a QR to pay you. Add your PromptPay number:</Callout>
-            )}
-            <input
-              className="input tnum"
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder="08x-xxx-xxxx or 13-digit ID"
-              aria-label="Your PromptPay number"
-              value={number}
-              aria-invalid={number !== "" && !numberOk}
-              onChange={(e) => {
-                const promptpay = normalizePromptPayInput(e.target.value);
-                setNumber(promptpay);
-                if (!isValidPromptPayId(promptpay)) return;
-                const next = { ...getProfile(), qrMode: "generate" as const, promptpay };
-                saveProfile(next);
-                setProfile(next);
-              }}
-            />
-            <p className="px-1 text-[13px] text-ink-2">
-              {number && !numberOk
-                ? "Use the mobile number or ID registered with PromptPay, not a bank account number."
-                : "Saved in Me for your next bills. Or upload your bank app's QR in Me."}
-            </p>
+      {doc.people.length > 1 && doc.people.some((p) => p.id === "me") && (
+        <Section title="Who paid the bill?">
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Who paid the bill?">
+            {organiserFirstByName(doc.people, (p) => p.id, (p) => p.name).map((p) => {
+              const on = p.id === (payer?.personId ?? "me");
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  className={cx(on ? "chip-accent" : "chip", "max-w-44 pl-1.5")}
+                  onClick={() =>
+                    setDoc((d) => ({ ...d, paidBy: p.id === "me" ? undefined : { personId: p.id, promptpay: friendPromptPay(p.id) } }))
+                  }
+                >
+                  <Avatar person={p} size={30} />
+                  <span className="truncate">{p.id === "me" ? "Me" : p.name}</span>
+                </button>
+              );
+            })}
           </div>
-        )}
-        <Link href="/me" className="card flex min-h-[68px] items-center gap-3 py-3 pr-4 pl-5">
-          {profile.qrMode === "upload" && profile.ownerId ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={qrImageUrl(profile.ownerId, profile.qrVersion)} alt="" className="size-12 rounded-[8px] bg-white object-contain p-1" />
-          ) : (
-            <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent-strong">
-              <QrCode size={22} {...ICON} aria-hidden />
-            </span>
+          {payer && payerPerson && (
+            <div className="card space-y-2 p-5">
+              <label className="block px-1 text-[13px] font-semibold text-ink-2" htmlFor="payer-pp">
+                {payerPerson.name}&apos;s PromptPay, for everyone&apos;s QR
+              </label>
+              <input
+                id="payer-pp"
+                className="input tnum"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="08x-xxx-xxxx or 13-digit ID"
+                value={payerPp}
+                aria-invalid={payerPp !== "" && !isValidPromptPayId(payerPp)}
+                onChange={(e) => {
+                  const promptpay = normalizePromptPayInput(e.target.value) || undefined;
+                  setDoc((d) => (d.paidBy ? { ...d, paidBy: { ...d.paidBy, promptpay } } : d));
+                }}
+              />
+              <p className="px-1 text-[13px] text-ink-2">
+                {payerPp !== "" && !isValidPromptPayId(payerPp)
+                  ? "Use a mobile number, 13-digit ID or e-wallet ID."
+                  : payerPp
+                    ? `Everyone, you too, pays ${payerPerson.name} their share with this QR.`
+                    : `Without it, everyone still sees what they owe ${payerPerson.name}, but no QR.`}
+              </p>
+            </div>
           )}
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">
-              {profile.qrMode === "upload" && profile.ownerId
-                ? "Your PromptPay QR"
-                : profile.qrMode === "generate" && isValidPromptPayId(profile.promptpay)
-                  ? `PromptPay ${formatPromptPayId(profile.promptpay)}`
-                  : "No QR set up"}
+        </Section>
+      )}
+
+      {!payer && (
+        <Section title="How you get paid">
+          {noQr && doc.currency === "THB" && (
+            <div className="card space-y-3 p-5">
+              {numberOk ? (
+                <Callout tone="success">Friends get a QR with their amount.</Callout>
+              ) : (
+                <Callout tone="warn">Friends won&apos;t get a QR to pay you. Add your PromptPay number:</Callout>
+              )}
+              <input
+                className="input tnum"
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder="08x-xxx-xxxx or 13-digit ID"
+                aria-label="Your PromptPay number"
+                value={number}
+                aria-invalid={number !== "" && !numberOk}
+                onChange={(e) => {
+                  const promptpay = normalizePromptPayInput(e.target.value);
+                  setNumber(promptpay);
+                  if (!isValidPromptPayId(promptpay)) return;
+                  const next = { ...getProfile(), qrMode: "generate" as const, promptpay };
+                  saveProfile(next);
+                  setProfile(next);
+                }}
+              />
+              <p className="px-1 text-[13px] text-ink-2">
+                {number && !numberOk
+                  ? "Use the mobile number or ID registered with PromptPay, not a bank account number."
+                  : "Saved in Me for your next bills. Or upload your bank app's QR in Me."}
+              </p>
+            </div>
+          )}
+          <Link href="/me" className="card flex min-h-[68px] items-center gap-3 py-3 pr-4 pl-5">
+            {profile.qrMode === "upload" && profile.ownerId ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={qrImageUrl(profile.ownerId, profile.qrVersion)} alt="" className="size-12 rounded-[8px] bg-white object-contain p-1" />
+            ) : (
+              <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent-strong">
+                <QrCode size={22} {...ICON} aria-hidden />
+              </span>
+            )}
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">
+                {profile.qrMode === "upload" && profile.ownerId
+                  ? "Your PromptPay QR"
+                  : profile.qrMode === "generate" && isValidPromptPayId(profile.promptpay)
+                    ? `PromptPay ${formatPromptPayId(profile.promptpay)}`
+                    : "No QR set up"}
+              </span>
+              <span className="block truncate text-[13px] text-ink-2">
+                {profile.qrMode === "generate" && isValidPromptPayId(profile.promptpay)
+                  ? doc.currency === "THB"
+                    ? "Each person's QR includes their amount"
+                    : "QR only works for THB splits"
+                  : profile.note || "Add your QR or bank details in Me"}
+              </span>
             </span>
-            <span className="block truncate text-[13px] text-ink-2">
-              {profile.qrMode === "generate" && isValidPromptPayId(profile.promptpay)
-                ? doc.currency === "THB"
-                  ? "Each person's QR includes their amount"
-                  : "QR only works for THB splits"
-                : profile.note || "Add your QR or bank details in Me"}
-            </span>
-          </span>
-          <ChevronRight size={20} {...ICON} className="text-ink-3" aria-hidden />
-        </Link>
-      </Section>
+            <ChevronRight size={20} {...ICON} className="text-ink-3" aria-hidden />
+          </Link>
+        </Section>
+      )}
     </div>
   );
 }

@@ -11,11 +11,17 @@ export interface Transfer {
   amount: number;
 }
 
-/** Friends pay each payer directly (instead of everything through the organiser). */
-export const settlesDirectly = (doc: Pick<SplitDoc, "settle" | "prepaid" | "people">) =>
-  doc.settle === "direct" &&
+/** The friend who paid the bill instead of the organiser, if one did. */
+export const billPayer = (doc: Pick<SplitDoc, "paidBy" | "people">) =>
+  doc.paidBy && doc.paidBy.personId !== ORGANISER_ID && doc.people.some((p) => p.id === doc.paidBy!.personId)
+    ? doc.paidBy
+    : undefined;
+
+/** Friends pay each payer directly (instead of everything through the organiser); always when a friend paid the bill. */
+export const settlesDirectly = (doc: Pick<SplitDoc, "settle" | "prepaid" | "people" | "paidBy">) =>
   doc.people.some((p) => p.id === ORGANISER_ID) &&
-  (doc.prepaid ?? []).some((p) => p.amount > 0 && p.personId !== ORGANISER_ID);
+  (!!billPayer(doc) ||
+    (doc.settle === "direct" && (doc.prepaid ?? []).some((p) => p.amount > 0 && p.personId !== ORGANISER_ID)));
 
 /** Key a transfer's payment is recorded under (next to plain person ids). */
 export const transferKey = (from: string, to: string) => `t:${from}:${to}`;
@@ -25,7 +31,7 @@ export function parseTransferKey(key: string): { from: string; to: string } | nu
   return m ? { from: m[1], to: m[2] } : null;
 }
 
-/** What each person actually paid at the restaurant: friends' upfront amounts; the organiser the rest. */
+/** What each person actually paid at the restaurant: friends' upfront amounts; the organiser (or the friend who paid the bill) the rest. */
 export function paidAtRestaurant(doc: SplitDoc, calc: CalcResult = calculate(doc)): Map<string, number> {
   const paid = new Map<string, number>();
   const ids = new Set(doc.people.map((p) => p.id));
@@ -36,7 +42,12 @@ export function paidAtRestaurant(doc: SplitDoc, calc: CalcResult = calculate(doc
   }
   const others = [...paid.values()].reduce((a, b) => a + b, 0);
   // What was paid for everyone (deposit, voucher) was already paid, before the table.
-  if (ids.has(ORGANISER_ID)) paid.set(ORGANISER_ID, Math.max(0, calc.total - calc.forEveryone - others));
+  if (ids.has(ORGANISER_ID)) {
+    const rest = Math.max(0, calc.total - calc.forEveryone - others);
+    const payer = billPayer(doc)?.personId;
+    if (payer) paid.set(payer, (paid.get(payer) ?? 0) + rest);
+    paid.set(ORGANISER_ID, payer ? 0 : rest);
+  }
   return paid;
 }
 
@@ -82,7 +93,9 @@ export function findTransfer(doc: SplitDoc, key: string, calc?: CalcResult): Tra
 
 /** A payer's own PromptPay (friends who paid part of the bill). */
 export const payerPromptPay = (doc: SplitDoc, personId: string) =>
-  (doc.prepaid ?? []).find((p) => p.personId === personId)?.promptpay || undefined;
+  (billPayer(doc)?.personId === personId && doc.paidBy?.promptpay) ||
+  (doc.prepaid ?? []).find((p) => p.personId === personId)?.promptpay ||
+  undefined;
 
 export type PayStatus = "full" | "part" | "none";
 

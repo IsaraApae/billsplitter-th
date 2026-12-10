@@ -67,6 +67,7 @@ export const splitDocSchema = z
       .array(z.object({ personId: id, amount: money, promptpay: z.string().regex(/^\d{0,15}$/).optional() }))
       .max(50)
       .optional(),
+    paidBy: z.object({ personId: id, promptpay: z.string().regex(/^\d{0,15}$/).optional() }).optional(),
     forEveryone: money.optional(),
     forEveryoneSame: z.boolean().optional(),
     settle: z.enum(["organiser", "direct"]).optional(),
@@ -104,5 +105,6 @@ export function parseSplitDoc(input: unknown): { ok: true; doc: SplitDoc } | { o
   });
   doc.discount.itemIds = doc.discount.itemIds.filter((i) => itemIds.has(i));
   if (doc.prepaid) doc.prepaid = doc.prepaid.filter((p) => ids.has(p.personId) && p.amount > 0);
+  if (doc.paidBy && (!ids.has(doc.paidBy.personId) || doc.paidBy.personId === "me")) doc.paidBy = undefined;
   return { ok: true, doc };
 }

@@ -41,6 +41,7 @@ The link preview friends see in chat:
 - **Finish & share** on Review saves the split, copies its link for you and opens its page straight away ("Link copied. Paste it in your group chat."), with Share and Copy link there too; **Edit this split** reopens it (Save & share keeps the same link and copies it again).
 - **One link per bill**, with a link preview (date, title, the total on a paper receipt, the people) that refreshes when the bill is edited. Titles and names in Thai, English or with accents (é, ü, ğ) keep their letters in the poster type, on the pages and the previews. Tap a person to see what they had.
 - **PromptPay:** upload your bank's QR, or generate one from your PromptPay number with each person's exact amount. Bank details copy as just the account number. No QR set up yet? Review warns and takes your PromptPay number right there, and setting up or changing your QR in Me later adds it to the bills you already shared, so their links show it too.
+- **A friend paid the bill?** On Review, **Who paid the bill?** picks them (Me by default) and takes their PromptPay: everyone, you too, pays them their share with a QR in their name, and the bill page says "Ann paid the bill". You still manage the bill, and History shows what you owe them.
 - **Big tick / small tick:** the organiser marks people paid in full, paid part (with the amount; "left to pay" shows what's still owed), or not paid; friends see the same ticks. The organiser is never counted as unpaid.
 - **Transfer slips:** "I've paid — upload slip" on the bill page (pick your name), in the Pay sheet or in "What I owe" (several slips at once, with a preview of each); the slip is read with Gemini and checked (a transfer slip, dated on or after the bill, never used before; the receiver is matched by PromptPay number when the slip shows it) and they're ticked automatically, with a progress bar. Ticked paid by the organiser before sending a slip? **Add my slip** on the bill page still takes it (if it's for what they owed on that bill), so Who pays fastest counts from the time printed on it. The organiser sees a "Slip" tag on everyone who sent one, and a "Slips uploaded" list with who sent each slip, the amount, date and the name printed on it.
 - **Receipt photo** on the shared page (zoomable).
@@ -49,6 +50,7 @@ The link preview friends see in chat:
   <img src="docs/screenshots/saved.jpg" alt="Right after Finish & share: the bill's page with Link copied, light and dark" width="380">
   <img src="docs/screenshots/rows.jpg" alt="Who owes what, with ticks and Pay buttons, light and dark" width="380">
   <img src="docs/screenshots/pay.jpg" alt="Pay sheet with a PromptPay QR for the exact amount, light and dark" width="380">
+  <img src="docs/screenshots/paid-by-friend.jpg" alt="Who paid the bill: Ann picked, with her PromptPay; Bee and you each pay Ann ฿300, light and dark" width="380">
   <img src="docs/screenshots/review-no-qr.jpg" alt="Review warns when no QR is set up and takes a PromptPay number there, light and dark" width="380">
 </p>
 

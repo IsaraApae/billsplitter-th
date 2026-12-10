@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ORGANISER_ID, type CalcResult } from "@/lib/calc";
 import { friendPromptPay } from "@/lib/client/friendsStore";
 import { isValidPromptPayId, normalizePromptPayInput } from "@/lib/promptpay";
-import { settlesDirectly, transfers } from "@/lib/settle";
+import { billPayer, settlesDirectly, transfers } from "@/lib/settle";
 import type { SettleMode, SplitDoc } from "@/lib/types";
 import { TransferRow } from "../Transfers";
 import { Avatar, ICON, Money, MoneyInput, Section, Segmented, Sheet } from "../ui";
@@ -113,7 +113,7 @@ export function PrepaidSection({ doc, setDoc, calc }: { doc: SplitDoc; setDoc: S
         )}
       </ul>
 
-      {someonePaid && (
+      {someonePaid && !billPayer(doc) && (
         <div className="space-y-2">
           <p className="px-5 text-[13px] font-semibold text-ink-2">Who do the others pay?</p>
           <Segmented<SettleMode>

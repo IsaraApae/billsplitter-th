@@ -5,6 +5,7 @@ import {
   organiserLines,
   paidAtRestaurant,
   paymentKeys,
+  payerPromptPay,
   paymentSummary,
   settlesDirectly,
   transferKey,
@@ -118,5 +119,24 @@ describe("several payers: who pays whom", () => {
       paidIds: ["mint", "bank"],
       partialPaid: { ploy: 4000 },
     });
+  });
+});
+
+describe("a friend paid the bill", () => {
+  const d = doc(100000, 0, { prepaid: undefined, settle: undefined, paidBy: { personId: "ploy", promptpay: "0899999999" } });
+
+  it("everyone, the organiser too, pays them their share", () => {
+    expect(settlesDirectly(d)).toBe(true);
+    expect(paidAtRestaurant(d).get("ploy")).toBe(100000);
+    expect(transfers(d)).toEqual([
+      { from: "bank", to: "ploy", amount: 25000 },
+      { from: "me", to: "ploy", amount: 25000 },
+      { from: "mint", to: "ploy", amount: 25000 },
+    ]);
+    expect(payerPromptPay(d, "ploy")).toBe("0899999999");
+  });
+
+  it("is ignored when they're not on the bill", () => {
+    expect(settlesDirectly({ ...d, people: [me, mint, bank] })).toBe(false);
   });
 });

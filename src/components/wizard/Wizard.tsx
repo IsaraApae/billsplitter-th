@@ -219,7 +219,8 @@ export function Wizard() {
       const editToken = editing ? token : data.token;
       if (editToken) void claimSplit(id, editToken);
       rememberPeople(clean.people);
-      if (settlesDirectly(clean)) rememberPromptPays(clean.prepaid);
+      if (settlesDirectly(clean))
+        rememberPromptPays([...(clean.prepaid ?? []), ...(clean.paidBy ? [{ ...clean.paidBy, amount: 0 }] : [])]);
       upsertHistory({
         id,
         title: clean.title,
