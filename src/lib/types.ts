@@ -1,7 +1,12 @@
 // Shared data model. Money is always integer minor units; rates are basis points
 // (1% = 100 bp) so no floating point touches a stored value.
 
-export type SplitMode = "equal" | "itemized";
+/** Split equally, or by who had what: item by item ("itemized") or person by person ("people"). */
+export type SplitMode = "equal" | "itemized" | "people";
+
+/** e.g. "split by item", for a bill's details line. */
+export const splitLabel = (mode: SplitMode) =>
+  mode === "equal" ? "split equally" : mode === "people" ? "split by people" : "split by item";
 
 export const PERSON_COLORS = ["emerald", "sky", "violet", "rose", "amber", "teal", "indigo", "slate"] as const;
 export type PersonColor = (typeof PERSON_COLORS)[number];

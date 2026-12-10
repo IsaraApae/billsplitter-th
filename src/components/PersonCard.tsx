@@ -86,7 +86,7 @@ export function PersonCard({
       </div>
       {open && (
         <div className="px-5 pb-4 text-[15px]">
-          {mode === "itemized" ? (
+          {mode !== "equal" ? (
             <ul className="space-y-1.5">
               {person.items.map((it) => (
                 <li key={it.itemId} className="flex justify-between gap-3">
@@ -159,7 +159,7 @@ export function PersonCard({
 export function TapHint({ mode }: { mode: SplitMode }) {
   return (
     <p className="px-5 text-[13px] text-ink-2">
-      {mode === "itemized" ? "Tap a name to see what they had." : "Tap a name to see the breakdown."}
+      {mode !== "equal" ? "Tap a name to see what they had." : "Tap a name to see the breakdown."}
     </p>
   );
 }

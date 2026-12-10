@@ -33,6 +33,13 @@ function base(over: Partial<CalcInput> = {}): CalcInput {
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const totals = (r: ReturnType<typeof calculate>) => r.people.map((p) => p.total);
 
+describe("split by people", () => {
+  it("is the same maths as by item", () => {
+    const i = base({ service: { enabled: true, rateBp: 1000 }, vat: { enabled: true, rateBp: 700 } });
+    expect(calculate({ ...i, mode: "people" })).toEqual(calculate(i));
+  });
+});
+
 describe("allocate", () => {
   it("sums exactly and gives leftovers to the largest remainders", () => {
     expect(allocate(100, [1, 1, 1])).toEqual([34, 33, 33]);

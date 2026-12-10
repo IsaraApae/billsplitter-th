@@ -211,7 +211,9 @@ export function itemDiscounts(items: Item[], discount: Discount): number[] {
 }
 
 export function calculate(input: CalcInput): CalcResult {
-  const { mode, people, items } = input;
+  const { people, items } = input;
+  // By people is by item, picked person by person: the same maths.
+  const mode = input.mode === "people" ? "itemized" : input.mode;
   const discounts = itemDiscounts(items, input.discount);
   const lines: ItemLine[] = items.map((it, i) => {
     const lt = lineTotal(it);

@@ -20,7 +20,7 @@ export const splitDocSchema = z
     createdAt: z.iso.datetime(),
     date: z.iso.date().optional(),
     currency: z.enum(CURRENCIES),
-    mode: z.enum(["equal", "itemized"]),
+    mode: z.enum(["equal", "itemized", "people"]),
     people: z
       .array(
         z.object({
@@ -80,7 +80,7 @@ export const splitDocSchema = z
     if (ids.size !== doc.people.length) ctx.addIssue({ code: "custom", message: "Duplicate person id" });
     if (doc.discount.type === "percent" && doc.discount.value > 10000)
       ctx.addIssue({ code: "custom", message: "Discount over 100%" });
-    if (doc.mode === "itemized") {
+    if (doc.mode !== "equal") {
       for (const it of doc.items) {
         if (!it.assigned.some((a) => ids.has(a)))
           ctx.addIssue({ code: "custom", message: `Item "${it.name}" is not assigned to anyone` });

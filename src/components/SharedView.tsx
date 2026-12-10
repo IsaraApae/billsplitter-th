@@ -25,7 +25,7 @@ import {
   transferKey,
   transfers,
 } from "@/lib/settle";
-import type { SplitDoc } from "@/lib/types";
+import { splitLabel, type SplitDoc } from "@/lib/types";
 import { Breakdown } from "./Breakdown";
 import { PayQr, usePrefetchQr, type PayQrSource } from "./PayQr";
 import { PersonCard } from "./PersonCard";
@@ -318,7 +318,7 @@ export function SharedView({
   return (
     <main className="mx-auto max-w-2xl space-y-6 px-4 pb-6 md:pb-16">
       <BillHeader
-        details={`${date} · ${doc.people.length} ${doc.people.length === 1 ? "person" : "people"} · ${doc.mode === "equal" ? "split equally" : "split by item"}`}
+        details={`${date} · ${doc.people.length} ${doc.people.length === 1 ? "person" : "people"} · ${splitLabel(doc.mode)}`}
         title={doc.title}
       >
         <Money value={calc.total} currency={doc.currency} className="scene-total mt-3" />

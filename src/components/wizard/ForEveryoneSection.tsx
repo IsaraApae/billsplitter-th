@@ -31,7 +31,7 @@ export function ForEveryoneSection({ doc, setDoc, calc }: { doc: SplitDoc; setDo
           onChange={(v) => setDoc((d) => ({ ...d, forEveryone: v > 0 ? v : undefined }))}
         />
       </div>
-      {calc.forEveryone > 0 && doc.mode === "itemized" && (
+      {calc.forEveryone > 0 && doc.mode !== "equal" && (
         // Splitting equally, everyone's part is the same anyway.
         <Segmented<"share" | "same">
           label="Split it"
@@ -44,7 +44,7 @@ export function ForEveryoneSection({ doc, setDoc, calc }: { doc: SplitDoc; setDo
         />
       )}
       <p className="px-5 text-[13px] text-ink-2">
-        {calc.forEveryone > 0 && doc.forEveryoneSame && doc.mode === "itemized" ? (
+        {calc.forEveryone > 0 && doc.forEveryoneSame && doc.mode !== "equal" ? (
           <>
             <Money value={calc.people[0]?.forEveryone ?? 0} currency={doc.currency} className="text-ink" /> off what each person pays, you too. The bill
             stays <Money value={calc.total} currency={doc.currency} className="text-ink" />.

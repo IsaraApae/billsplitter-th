@@ -3,6 +3,7 @@ import { billDate } from "@/lib/draft";
 import { rateLimit } from "@/lib/server/ratelimit";
 import { shareImage } from "@/lib/server/shareImage";
 import { loadSplit } from "@/lib/server/splits";
+import { splitLabel } from "@/lib/types";
 
 /** Link preview image for a split (?v= only changes the URL, so previews refresh after edits). */
 export async function GET(req: Request, ctx: RouteContext<"/api/og/s/[id]">) {
@@ -17,7 +18,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/og/s/[id]">) {
         total: calculate(s.doc).total,
         currency: s.doc.currency,
         people: s.doc.people.map((p) => ({ ...p, organiser: p.id === ORGANISER_ID })),
-        detail: `${s.doc.people.length} ${s.doc.people.length === 1 ? "person" : "people"} · ${s.doc.mode === "equal" ? "split equally" : "split by item"}`,
+        detail: `${s.doc.people.length} ${s.doc.people.length === 1 ? "person" : "people"} · ${splitLabel(s.doc.mode)}`,
       })
     : await shareImage(null);
   img.headers.set("Cache-Control", "public, max-age=300, s-maxage=86400");
