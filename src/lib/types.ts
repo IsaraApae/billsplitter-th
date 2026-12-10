@@ -79,6 +79,8 @@ export interface PaymentInfo {
   note: string; // free text, e.g. bank + account
   qrMode?: QrMode;
   ownerId?: string; // creator's device profile id (for the uploaded QR)
+  /** Set for this bill on Review: kept when saving, and changes in Me leave it alone. */
+  custom?: boolean;
 }
 
 /** Figures printed on a scanned receipt, used only for mismatch warnings. */

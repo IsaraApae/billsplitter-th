@@ -15,7 +15,8 @@ import type { SplitDoc } from "@/lib/types";
 import { Breakdown } from "../Breakdown";
 import { PersonCard, TapHint } from "../PersonCard";
 import { asShare, TransferRow } from "../Transfers";
-import { Avatar, Callout, ICON, Money, Section, cx } from "../ui";
+import { organiserQr, QrPreview } from "../PayQr";
+import { Avatar, Callout, ICON, Money, Section, Segmented, cx } from "../ui";
 import type { SetDoc } from "./Wizard";
 
 export function ReviewStep({
@@ -39,6 +40,7 @@ export function ReviewStep({
   const payer = billPayer(doc);
   const payerPerson = payer && doc.people.find((p) => p.id === payer.personId);
   const payerPp = payer?.promptpay ?? "";
+  const myQr = organiserQr(paymentFromProfile(profile), doc.currency);
 
   return (
     <div className="space-y-6">
@@ -187,6 +189,60 @@ export function ReviewStep({
 
       {!payer && (
         <Section title="How you get paid">
+          {doc.currency === "THB" && (
+            <Segmented<"mine" | "other">
+              label="QR for this bill"
+              value={doc.payment.custom ? "other" : "mine"}
+              onChange={(v) =>
+                setDoc((d) => ({
+                  ...d,
+                  payment:
+                    v === "mine"
+                      ? paymentFromProfile(getProfile())
+                      : { promptpay: "", note: profile.note ?? "", qrMode: "generate", custom: true },
+                }))
+              }
+              options={[
+                { value: "mine", label: "My QR" },
+                { value: "other", label: "Another number" },
+              ]}
+            />
+          )}
+          {doc.payment.custom && doc.currency === "THB" ? (
+            <div className="card space-y-3 p-5">
+              <div className="flex items-center gap-4">
+                {isValidPromptPayId(doc.payment.promptpay) ? (
+                  <QrPreview
+                    source={{ mode: "generate", promptpay: doc.payment.promptpay }}
+                    className="size-24 shrink-0 rounded-[8px] bg-white p-1"
+                  />
+                ) : (
+                  <span className="grid size-24 shrink-0 place-items-center rounded-[8px] bg-[var(--field)] text-ink-3">
+                    <QrCode size={32} {...ICON} aria-hidden />
+                  </span>
+                )}
+                <input
+                  className="input tnum min-w-0"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="08x-xxx-xxxx or 13-digit ID"
+                  aria-label="PromptPay number for this bill"
+                  value={doc.payment.promptpay}
+                  aria-invalid={doc.payment.promptpay !== "" && !isValidPromptPayId(doc.payment.promptpay)}
+                  onChange={(e) => {
+                    const promptpay = normalizePromptPayInput(e.target.value);
+                    setDoc((d) => ({ ...d, payment: { ...d.payment, promptpay } }));
+                  }}
+                />
+              </div>
+              <p className="px-1 text-[13px] text-ink-2">
+                {doc.payment.promptpay !== "" && !isValidPromptPayId(doc.payment.promptpay)
+                  ? "Use the mobile number or ID registered with PromptPay, not a bank account number."
+                  : "Only for this bill. Your QR in Me stays the same."}
+              </p>
+            </div>
+          ) : (
+          <>
           {noQr && doc.currency === "THB" && (
             <div className="card space-y-3 p-5">
               {numberOk ? (
@@ -221,7 +277,9 @@ export function ReviewStep({
           <Link href="/me" className="card flex min-h-[68px] items-center gap-3 py-3 pr-4 pl-5">
             {profile.qrMode === "upload" && profile.ownerId ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={qrImageUrl(profile.ownerId, profile.qrVersion)} alt="" className="size-12 rounded-[8px] bg-white object-contain p-1" />
+              <img src={qrImageUrl(profile.ownerId, profile.qrVersion)} alt="Your PromptPay QR" className="size-24 shrink-0 rounded-[8px] bg-white object-contain p-1" />
+            ) : myQr?.mode === "generate" ? (
+              <QrPreview source={myQr} className="size-24 shrink-0 rounded-[8px] bg-white p-1" />
             ) : (
               <span className="grid size-12 place-items-center rounded-full bg-accent-soft text-accent-strong">
                 <QrCode size={22} {...ICON} aria-hidden />
@@ -245,6 +303,8 @@ export function ReviewStep({
             </span>
             <ChevronRight size={20} {...ICON} className="text-ink-3" aria-hidden />
           </Link>
+          </>
+          )}
         </Section>
       )}
     </div>

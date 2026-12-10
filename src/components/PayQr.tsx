@@ -60,6 +60,13 @@ function useQrSrc(source: PayQrSource, amount: number): { src: string | null; fa
   return { src: done ? generated.url : null, failed: done && !generated.url };
 }
 
+/** A small QR (no amount) to show which QR friends will get. */
+export function QrPreview({ source, className }: { source: PayQrSource; className?: string }) {
+  const { src } = useQrSrc(source, 0);
+  // eslint-disable-next-line @next/next/no-img-element
+  return src ? <img src={src} alt="Your PromptPay QR" className={className} /> : <span className={className} aria-hidden />;
+}
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();

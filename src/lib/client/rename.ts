@@ -74,7 +74,8 @@ export function payEverywhere(payment: PaymentInfo): Promise<number> {
     p.promptpay === payment.promptpay && p.note === payment.note && p.qrMode === payment.qrMode && p.ownerId === payment.ownerId;
   return rewriteSplits(
     getHistory().filter((h) => getEditToken(h.id)),
-    (doc) => (same(doc.payment) ? null : { ...doc, payment }),
+    // A QR set for one bill on Review stays.
+    (doc) => (doc.payment.custom || same(doc.payment) ? null : { ...doc, payment }),
   );
 }
 
