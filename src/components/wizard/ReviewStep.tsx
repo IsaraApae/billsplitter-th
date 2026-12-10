@@ -4,11 +4,11 @@ import { ChevronRight, QrCode } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import type { CalcResult } from "@/lib/calc";
-import { getProfile, qrImageUrl } from "@/lib/client/profile";
+import { getProfile, paymentFromProfile, qrImageUrl, saveProfile } from "@/lib/client/profile";
 import { totalMismatch } from "@/lib/draft";
 import { wholeUnitName } from "@/lib/money";
 import { organiserFirstByName } from "@/lib/friends";
-import { formatPromptPayId, isValidPromptPayId } from "@/lib/promptpay";
+import { effectiveQrMode, formatPromptPayId, isValidPromptPayId, normalizePromptPayInput } from "@/lib/promptpay";
 import { settlesDirectly, transfers } from "@/lib/settle";
 import type { SplitDoc } from "@/lib/types";
 import { Breakdown } from "../Breakdown";
@@ -28,7 +28,11 @@ export function ReviewStep({
   calc: CalcResult;
   goTo: (step: number) => void;
 }) {
-  const [profile] = useState(getProfile);
+  const [profile, setProfile] = useState(getProfile);
+  // No QR set up yet: friends would have nothing to scan, so ask for the number right here.
+  const [noQr] = useState(() => effectiveQrMode(paymentFromProfile(profile), "THB") === "none");
+  const [number, setNumber] = useState("");
+  const numberOk = isValidPromptPayId(number);
   const printedTotal = doc.receipt.total;
   const direct = settlesDirectly(doc);
 
@@ -126,6 +130,37 @@ export function ReviewStep({
       )}
 
       <Section title="How you get paid">
+        {noQr && doc.currency === "THB" && (
+          <div className="card space-y-3 p-5">
+            {numberOk ? (
+              <Callout tone="success">Friends get a QR with their amount.</Callout>
+            ) : (
+              <Callout tone="warn">Friends won&apos;t get a QR to pay you. Add your PromptPay number:</Callout>
+            )}
+            <input
+              className="input tnum"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="08x-xxx-xxxx or 13-digit ID"
+              aria-label="Your PromptPay number"
+              value={number}
+              aria-invalid={number !== "" && !numberOk}
+              onChange={(e) => {
+                const promptpay = normalizePromptPayInput(e.target.value);
+                setNumber(promptpay);
+                if (!isValidPromptPayId(promptpay)) return;
+                const next = { ...getProfile(), qrMode: "generate" as const, promptpay };
+                saveProfile(next);
+                setProfile(next);
+              }}
+            />
+            <p className="px-1 text-[13px] text-ink-2">
+              {number && !numberOk
+                ? "Use the mobile number or ID registered with PromptPay, not a bank account number."
+                : "Saved in Me for your next bills. Or upload your bank app's QR in Me."}
+            </p>
+          </div>
+        )}
         <Link href="/me" className="card flex min-h-[68px] items-center gap-3 py-3 pr-4 pl-5">
           {profile.qrMode === "upload" && profile.ownerId ? (
             // eslint-disable-next-line @next/next/no-img-element

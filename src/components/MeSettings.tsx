@@ -4,9 +4,9 @@ import { Camera, ImageIcon, RefreshCw, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { askConfirm } from "@/lib/client/confirm";
 import { compressImage } from "@/lib/client/image";
-import { renameEverywhere } from "@/lib/client/rename";
-import { getProfile, qrImageUrl, saveProfile, type Profile } from "@/lib/client/profile";
-import { formatPromptPayId, isValidPromptPayId, normalizePromptPayInput } from "@/lib/promptpay";
+import { payEverywhere, renameEverywhere } from "@/lib/client/rename";
+import { getProfile, paymentFromProfile, qrImageUrl, saveProfile, type Profile } from "@/lib/client/profile";
+import { effectiveQrMode, formatPromptPayId, isValidPromptPayId, normalizePromptPayInput } from "@/lib/promptpay";
 import { PERSON_COLORS, type QrMode } from "@/lib/types";
 import { BackupSection } from "./BackupSection";
 import { PaakeenLink } from "./PaakeenLink";
@@ -47,6 +47,19 @@ export function MeSettings() {
       return next;
     });
 
+  // Changing how you get paid updates the splits you've shared, so friends see your QR on older links too.
+  const [payMsg, setPayMsg] = useState<string | null>(null);
+  const syncedPay = useRef(JSON.stringify(paymentFromProfile(p)));
+  function syncPay(patch: Partial<Profile> = {}) {
+    const payment = paymentFromProfile({ ...getProfile(), ...patch });
+    // Half set up (a mode picked, no number or QR yet): wait, rather than take the QR off older links.
+    if (payment.qrMode !== "none" && effectiveQrMode(payment, "THB") === "none") return;
+    const key = JSON.stringify(payment);
+    if (key === syncedPay.current) return;
+    syncedPay.current = key;
+    void payEverywhere(payment).then((n) => setPayMsg(n ? `Updated in ${n} shared ${n === 1 ? "split" : "splits"}.` : null));
+  }
+
   const ownerHeaders = (): Record<string, string> =>
     p.ownerId && p.ownerToken ? { "x-owner-id": p.ownerId, "x-owner-token": p.ownerToken } : {};
 
@@ -61,12 +74,9 @@ export function MeSettings() {
       const res = await fetch("/api/qr", { method: "POST", body: fd, headers: ownerHeaders() });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.message ?? `Upload failed (${res.status}).`);
-      update({
-        qrMode: "upload",
-        ownerId: data.ownerId,
-        ownerToken: data.token ?? p.ownerToken,
-        qrVersion: data.version,
-      });
+      const patch = { qrMode: "upload" as const, ownerId: data.ownerId, ownerToken: data.token ?? p.ownerToken, qrVersion: data.version };
+      update(patch);
+      syncPay(patch);
     } catch (e) {
       setError(navigator.onLine ? (e as Error).message : "You're offline — try again when connected.");
     } finally {
@@ -91,6 +101,7 @@ export function MeSettings() {
       }
       // Keep ownerId/token so a later upload reuses the same record (old links pick it up).
       update({ qrMode: "none", qrVersion: undefined });
+      syncPay({ qrMode: "none" });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -141,7 +152,10 @@ export function MeSettings() {
             label="QR type"
             flat
             value={p.qrMode}
-            onChange={(qrMode) => update({ qrMode })}
+            onChange={(qrMode) => {
+              update({ qrMode });
+              syncPay({ qrMode });
+            }}
             options={[
               { value: "upload", label: "My QR" },
               { value: "generate", label: "Number" },
@@ -219,6 +233,7 @@ export function MeSettings() {
                   value={p.promptpay}
                   aria-invalid={p.promptpay !== "" && !ppValid}
                   onChange={(e) => update({ promptpay: normalizePromptPayInput(e.target.value) })}
+                  onBlur={() => syncPay()}
                 />
               </label>
               {p.promptpay && !ppValid ? (
@@ -247,9 +262,15 @@ export function MeSettings() {
               placeholder="e.g. KBank 123-4-56789-0"
               value={p.note}
               onChange={(e) => update({ note: e.target.value })}
+              onBlur={() => syncPay()}
             />
           </label>
           {error && <Callout tone="error">{error}</Callout>}
+          {payMsg && (
+            <p className="text-[13px] text-ink-2" aria-live="polite">
+              {payMsg}
+            </p>
+          )}
         </div>
       </Section>
 
