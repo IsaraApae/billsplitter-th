@@ -1,12 +1,12 @@
 // Shared data model. Money is always integer minor units; rates are basis points
 // (1% = 100 bp) so no floating point touches a stored value.
 
-/** Split equally, by who had which item, or by each person's number of shares (a couple = 2). */
-export type SplitMode = "equal" | "itemized" | "shares";
+/** Split equally, or by who had what: item by item ("itemized") or person by person ("people"). */
+export type SplitMode = "equal" | "itemized" | "people";
 
 /** e.g. "split by item", for a bill's details line. */
 export const splitLabel = (mode: SplitMode) =>
-  mode === "equal" ? "split equally" : mode === "shares" ? "split by shares" : "split by item";
+  mode === "equal" ? "split equally" : mode === "people" ? "split by people" : "split by item";
 
 export const PERSON_COLORS = ["emerald", "sky", "violet", "rose", "amber", "teal", "indigo", "slate"] as const;
 export type PersonColor = (typeof PERSON_COLORS)[number];
@@ -107,8 +107,6 @@ export interface SplitDoc {
   vat: Rate;
   payment: PaymentInfo;
   receipt: ReceiptTotals;
-  /** Split by shares: each person's number of shares of the whole bill. Missing = 1. */
-  shares?: Record<string, number>;
   /** Round each share up to the nearest whole unit (฿1). Absent = off. */
   roundUp?: boolean;
   /** Friends who paid part of the bill themselves; the organiser paid the rest. */

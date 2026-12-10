@@ -140,9 +140,7 @@ export function ExtrasStep({ doc, setDoc, calc }: { doc: SplitDoc; setDoc: SetDo
           </div>
         </div>
         <p className="px-5 text-[13px] text-ink-2">
-          {doc.mode === "shares"
-            ? "Service charge and VAT split by each person's shares, like the bill."
-            : "Each person's share of service charge and VAT is proportional to what they ordered after discount."}
+          Each person&apos;s share of service charge and VAT is proportional to what they ordered after discount.
         </p>
       </Section>
 

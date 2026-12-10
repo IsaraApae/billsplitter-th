@@ -16,8 +16,6 @@ export interface CalcInput {
   discount: Discount;
   service: Rate;
   vat: Rate;
-  /** Split by shares: each person's number of shares (missing = 1). */
-  shares?: Record<string, number>;
   /** Used to round everyone's amount up to one whole unit (฿1, $1…). */
   currency?: string;
   /** Round payers to whole units without the organiser losing money. Off unless true. */
@@ -212,24 +210,10 @@ export function itemDiscounts(items: Item[], discount: Discount): number[] {
   return allocate(total, base);
 }
 
-/** A person's number of shares when splitting by shares (1 unless set). */
-export function shareCount(shares: Record<string, number> | undefined, personId: string): number {
-  return Math.max(1, Math.round(shares?.[personId] ?? 1));
-}
-
 export function calculate(input: CalcInput): CalcResult {
-  const { people } = input;
-  // By shares is "by item" with every item split between everyone by their shares,
-  // so discounts, service, VAT and rounding follow the shares too.
-  const byShares = input.mode === "shares";
-  const mode = byShares ? "itemized" : input.mode;
-  const items = byShares
-    ? input.items.map((it) => ({
-        ...it,
-        assigned: people.map((p) => p.id),
-        shares: Object.fromEntries(people.map((p) => [p.id, shareCount(input.shares, p.id)])),
-      }))
-    : input.items;
+  const { people, items } = input;
+  // By people is by item, picked person by person: the same maths.
+  const mode = input.mode === "people" ? "itemized" : input.mode;
   const discounts = itemDiscounts(items, input.discount);
   const lines: ItemLine[] = items.map((it, i) => {
     const lt = lineTotal(it);

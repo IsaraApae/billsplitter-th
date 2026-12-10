@@ -2,7 +2,7 @@
 
 import { Check, Rows3, SlidersHorizontal, UserPlus, UsersRound, X } from "lucide-react";
 import { useState } from "react";
-import { shareCount, type CalcResult } from "@/lib/calc";
+import type { CalcResult } from "@/lib/calc";
 import { ensureFriend } from "@/lib/client/friendsStore";
 import { MAX_SPLIT_QTY, splitItem } from "@/lib/draft";
 import { ME_ID } from "@/lib/friends";
@@ -160,38 +160,54 @@ export function PeopleStep({
           options={[
             { value: "equal", label: "Split equally" },
             { value: "itemized", label: "By item" },
-            { value: "shares", label: "By people" },
+            { value: "people", label: "By people" },
           ]}
         />
       </Section>
 
-      {doc.mode === "shares" && doc.people.length > 0 && (
-        <Section title="Shares per person">
-          <ul className="card rows overflow-hidden">
-            {doc.people.map((p, i) => (
-              <li key={p.id} className="flex min-h-[60px] items-center gap-3 py-2 pr-3 pl-5">
+      {doc.mode === "people" && (
+        <Section title="What did each person have?">
+          {doc.people.length === 0 ? (
+            <Callout tone="info">Add people above, then tick what each one had.</Callout>
+          ) : unassigned.size > 0 ? (
+            <Callout tone="warn">
+              Nobody has picked {doc.items.filter((it) => unassigned.has(it.id)).map((it) => it.name || "Unnamed item").join(", ")} yet.
+            </Callout>
+          ) : (
+            <Callout tone="success">Every item is picked.</Callout>
+          )}
+          {doc.people.map((p, i) => (
+            <div key={p.id} className="card px-5 py-4">
+              <div className="mb-3 flex items-center gap-3">
                 <Avatar person={p} size={32} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold">{p.name || "Unnamed"}</span>
-                  <Money value={calc.people[i]?.payable ?? 0} currency={currency} className="text-[13px] text-ink-2" />
-                </span>
-                <QtyStepper
-                  label={`${p.name}'s shares`}
-                  value={shareCount(doc.shares, p.id)}
-                  onChange={(n) =>
-                    setDoc((d) => {
-                      const shares = { ...d.shares, [p.id]: Math.min(99, n) };
-                      if (n <= 1) delete shares[p.id];
-                      return { ...d, shares: Object.keys(shares).length > 0 ? shares : undefined };
-                    })
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-          <p className="px-5 text-[13px] text-ink-2">
-            The whole bill, with service and VAT, splits by shares. E.g. give a couple 2.
-          </p>
+                <span className="min-w-0 flex-1 truncate font-semibold">{p.name || "Unnamed"}</span>
+                <Money value={calc.people[i]?.total ?? 0} currency={currency} className="font-semibold" />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {doc.items.map((it) => {
+                  const on = it.assigned.includes(p.id);
+                  const k = it.assigned.filter((a) => doc.people.some((x) => x.id === a)).length;
+                  return (
+                    <button
+                      key={it.id}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => toggle(it.id, p.id)}
+                      className={cx(on ? "chip-accent" : unassigned.has(it.id) ? "chip bg-warn-soft" : "chip", "max-w-full")}
+                    >
+                      {on && <Check size={18} {...ICON} aria-hidden />}
+                      <span className="truncate">
+                        {it.qty > 1 && `${it.qty}× `}
+                        {it.name || "Unnamed item"}
+                      </span>
+                      {on && k > 1 && <span className="opacity-70">÷{k}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          <p className="px-5 text-[13px] text-ink-2">Shared dishes split between everyone who ticked them.</p>
         </Section>
       )}
 

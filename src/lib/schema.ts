@@ -20,8 +20,7 @@ export const splitDocSchema = z
     createdAt: z.iso.datetime(),
     date: z.iso.date().optional(),
     currency: z.enum(CURRENCIES),
-    mode: z.enum(["equal", "itemized", "shares"]),
-    shares: z.record(id, z.number().int().min(1).max(99)).optional(),
+    mode: z.enum(["equal", "itemized", "people"]),
     people: z
       .array(
         z.object({
@@ -79,7 +78,7 @@ export const splitDocSchema = z
     if (ids.size !== doc.people.length) ctx.addIssue({ code: "custom", message: "Duplicate person id" });
     if (doc.discount.type === "percent" && doc.discount.value > 10000)
       ctx.addIssue({ code: "custom", message: "Discount over 100%" });
-    if (doc.mode === "itemized") {
+    if (doc.mode !== "equal") {
       for (const it of doc.items) {
         if (!it.assigned.some((a) => ids.has(a)))
           ctx.addIssue({ code: "custom", message: `Item "${it.name}" is not assigned to anyone` });
@@ -105,8 +104,5 @@ export function parseSplitDoc(input: unknown): { ok: true; doc: SplitDoc } | { o
   });
   doc.discount.itemIds = doc.discount.itemIds.filter((i) => itemIds.has(i));
   if (doc.prepaid) doc.prepaid = doc.prepaid.filter((p) => ids.has(p.personId) && p.amount > 0);
-  // Shares of people still on the bill, only those other than 1.
-  const shares = doc.shares && Object.entries(doc.shares).filter(([pid, n]) => ids.has(pid) && n !== 1);
-  doc.shares = shares && shares.length > 0 ? Object.fromEntries(shares) : undefined;
   return { ok: true, doc };
 }

@@ -86,7 +86,7 @@ export function PersonCard({
       </div>
       {open && (
         <div className="px-5 pb-4 text-[15px]">
-          {mode === "itemized" ? (
+          {mode !== "equal" ? (
             <ul className="space-y-1.5">
               {person.items.map((it) => (
                 <li key={it.itemId} className="flex justify-between gap-3">
@@ -106,11 +106,7 @@ export function PersonCard({
               ))}
             </ul>
           ) : (
-            <p className="text-ink-2">
-              {mode === "shares" && person.items[0]
-                ? `${person.items[0].shares} of ${person.items[0].totalShares} shares of the whole bill (${person.items.length} items).`
-                : `Equal share of the whole bill (${person.items.length} items).`}
-            </p>
+            <p className="text-ink-2">Equal share of the whole bill ({person.items.length} items).</p>
           )}
           <dl className="mt-3 space-y-1 border-t border-dashed border-[var(--line)] pt-3 text-ink-2">
             <Row k="Items" v={<Money value={person.subtotal} currency={currency} />} />
@@ -163,7 +159,7 @@ export function PersonCard({
 export function TapHint({ mode }: { mode: SplitMode }) {
   return (
     <p className="px-5 text-[13px] text-ink-2">
-      {mode === "itemized" ? "Tap a name to see what they had." : "Tap a name to see the breakdown."}
+      {mode !== "equal" ? "Tap a name to see what they had." : "Tap a name to see the breakdown."}
     </p>
   );
 }
