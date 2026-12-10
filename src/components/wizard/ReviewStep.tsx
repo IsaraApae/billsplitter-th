@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { CalcResult } from "@/lib/calc";
 import { friendPromptPay } from "@/lib/client/friendsStore";
+import { compressImage } from "@/lib/client/image";
 import { getProfile, paymentFromProfile, qrImageUrl, saveProfile } from "@/lib/client/profile";
 import { totalMismatch } from "@/lib/draft";
 import { wholeUnitName } from "@/lib/money";
@@ -34,6 +35,29 @@ export function ReviewStep({
   // No QR set up yet: friends would have nothing to scan, so ask for the number right here.
   const [noQr] = useState(() => effectiveQrMode(paymentFromProfile(profile), "THB") === "none");
   const [number, setNumber] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const billQr = !doc.payment.custom ? "mine" : doc.payment.qrMode === "upload" ? "picture" : "number";
+
+  // A QR picture for this bill only: its own upload, so the one in Me stays.
+  // ponytail: a replaced picture's old upload isn't deleted; clean up if storage ever matters.
+  async function uploadBillQr(file: File | undefined) {
+    if (!file) return;
+    setUploadError(null);
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append("image", await compressImage(file, 1024, 0.9), "qr.jpg");
+      const res = await fetch("/api/qr", { method: "POST", body: fd });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message ?? `Upload failed (${res.status}).`);
+      setDoc((d) => ({ ...d, payment: { ...d.payment, qrMode: "upload", ownerId: data.ownerId, promptpay: "", custom: true } }));
+    } catch (e) {
+      setUploadError((e as Error).message || "Couldn't upload it.");
+    } finally {
+      setUploading(false);
+    }
+  }
   const numberOk = isValidPromptPayId(number);
   const printedTotal = doc.receipt.total;
   const direct = settlesDirectly(doc);
@@ -190,25 +214,60 @@ export function ReviewStep({
       {!payer && (
         <Section title="How you get paid">
           {doc.currency === "THB" && (
-            <Segmented<"mine" | "other">
+            <Segmented<"mine" | "picture" | "number">
               label="QR for this bill"
-              value={doc.payment.custom ? "other" : "mine"}
+              value={billQr}
               onChange={(v) =>
                 setDoc((d) => ({
                   ...d,
                   payment:
                     v === "mine"
                       ? paymentFromProfile(getProfile())
-                      : { promptpay: "", note: profile.note ?? "", qrMode: "generate", custom: true },
+                      : { promptpay: "", note: profile.note ?? "", qrMode: v === "picture" ? "upload" : "generate", custom: true },
                 }))
               }
               options={[
                 { value: "mine", label: "My QR" },
-                { value: "other", label: "Another number" },
+                { value: "picture", label: "QR picture" },
+                { value: "number", label: "Number" },
               ]}
             />
           )}
-          {doc.payment.custom && doc.currency === "THB" ? (
+          {billQr === "picture" && doc.currency === "THB" ? (
+            <div className="card space-y-3 p-5">
+              <div className="flex items-center gap-4">
+                {doc.payment.ownerId ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={qrImageUrl(doc.payment.ownerId, 1)}
+                    alt="QR picture for this bill"
+                    className="size-24 shrink-0 rounded-[8px] bg-white object-contain p-1"
+                  />
+                ) : (
+                  <span className="grid size-24 shrink-0 place-items-center rounded-[8px] bg-[var(--field)] text-ink-3">
+                    <QrCode size={32} {...ICON} aria-hidden />
+                  </span>
+                )}
+                <label className={cx("btn-secondary min-w-0 flex-1", uploading && "opacity-60")}>
+                  {uploading ? "Uploading…" : doc.payment.ownerId ? "Change picture" : "Upload QR picture"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    disabled={uploading}
+                    onChange={(e) => {
+                      void uploadBillQr(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+              {uploadError && <Callout tone="error">{uploadError}</Callout>}
+              <p className="px-1 text-[13px] text-ink-2">
+                A screenshot of the QR from your bank app. Only for this bill; your QR in Me stays the same.
+              </p>
+            </div>
+          ) : billQr === "number" && doc.currency === "THB" ? (
             <div className="card space-y-3 p-5">
               <div className="flex items-center gap-4">
                 {isValidPromptPayId(doc.payment.promptpay) ? (
