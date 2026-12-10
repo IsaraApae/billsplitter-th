@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/IsaraApae/billsplitter-th/actions/workflows/ci.yml/badge.svg)](https://github.com/IsaraApae/billsplitter-th/actions/workflows/ci.yml)
 
-Split a restaurant bill with friends in Thailand: scan the receipt, tick who had what, share one link, and see who has paid. PromptPay QR codes, transfer-slip checking, and a surreal Y2K poster look (checkerboards, chess pieces, flowers) in day and night versions.
+Split a restaurant bill with friends in Thailand: scan the receipt, split it equally, by item or by person, share one link, and see who has paid. PromptPay QR codes, transfer-slip checking, and a surreal Y2K poster look (checkerboards, chess pieces, flowers) in day and night versions.
 
 **Live:** https://billsplitter-th.vercel.app
 
