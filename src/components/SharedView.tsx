@@ -20,6 +20,7 @@ import {
   parseTransferKey,
   payerPromptPay,
   paymentSummary,
+  billPayer,
   settlesDirectly,
   transferKey,
   transfers,
@@ -480,7 +481,9 @@ export function SharedView({
               })}
             </ul>
             <p className="px-5 text-[13px] text-ink-2">
-              {moves.length > 1 || moves.some((t) => t.to !== ME_ID)
+              {new Set(moves.map((t) => t.to)).size === 1 && billPayer(doc)
+                ? `${doc.people.find((p) => p.id === billPayer(doc)!.personId)?.name ?? "A friend"} paid the bill, so everyone pays them their share`
+                : moves.length > 1 || moves.some((t) => t.to !== ME_ID)
                 ? "Several people paid the bill, so everyone pays each of them directly — the fewest transfers possible"
                 : "Pay the person who paid the bill"}
               {doc.roundUp && <>, rounded up to whole {wholeUnitName(doc.currency)}</>}.{" "}

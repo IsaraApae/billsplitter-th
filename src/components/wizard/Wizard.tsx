@@ -193,7 +193,7 @@ export function Wizard() {
       title: doc.title.trim() || defaultTitle(billDate(doc)),
       people: doc.people.map((p, i) => ({ ...p, name: p.name.trim() || `Person ${i + 1}` })),
       items: doc.items.map((it, i) => ({ ...it, name: it.name.trim() || `Item ${i + 1}` })),
-      payment: paymentFromProfile(getProfile()),
+      payment: doc.payment?.custom ? doc.payment : paymentFromProfile(getProfile()),
     };
     // Copy the link as part of this tap (phones only allow copying then); it's filled in once saved.
     let giveLink: (url: string) => void = () => {};
@@ -219,7 +219,8 @@ export function Wizard() {
       const editToken = editing ? token : data.token;
       if (editToken) void claimSplit(id, editToken);
       rememberPeople(clean.people);
-      if (settlesDirectly(clean)) rememberPromptPays(clean.prepaid);
+      if (settlesDirectly(clean))
+        rememberPromptPays([...(clean.prepaid ?? []), ...(clean.paidBy ? [{ ...clean.paidBy, amount: 0 }] : [])]);
       upsertHistory({
         id,
         title: clean.title,
