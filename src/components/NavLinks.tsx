@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { setPendingScan } from "@/lib/client/pendingScan";
+import { catchUpPay } from "@/lib/client/rename";
 import { load } from "@/lib/client/storage";
 import { ICON, cx } from "./ui";
 
@@ -30,6 +31,9 @@ export function NavLinks() {
   const path = usePathname();
   const router = useRouter();
   const cameraRef = useRef<HTMLInputElement>(null);
+
+  // Bills shared before you set up your QR get it (they kept "no QR" otherwise).
+  useEffect(() => void catchUpPay().catch(() => {}), []);
 
   // Home on a phone: the camera, straight from the tap (phones only open it then), for a new
   // split's receipt. Not on a computer (a file dialog would be in the way), and not over a split

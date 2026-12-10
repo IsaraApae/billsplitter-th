@@ -7,12 +7,10 @@ import { inBatches } from "@/lib/client/batches";
 import { getEditToken, getIam, getPicks, getSeen, setIam } from "@/lib/client/storage";
 import { ORGANISER_ID } from "@/lib/calc";
 import { namesIn, unpaidPeople, whatIOwe, whoAmI, type LoadedBill, type OweGroup, type OweLine } from "@/lib/owed";
-import { isValidPromptPayId } from "@/lib/promptpay";
-import { payerPromptPay } from "@/lib/settle";
 import type { Person, SplitDoc } from "@/lib/types";
 import { PaidMark } from "./Payments";
 import { PayChooser } from "./PayChooser";
-import { organiserQr, usePrefetchQr, type PayQrSource } from "./PayQr";
+import { organiserQr, payerQr, usePrefetchQr, type PayQrSource } from "./PayQr";
 import { SlipCard } from "./SlipCard";
 import { type SlipResult } from "./SlipUpload";
 import { Avatar, Callout, ICON, Money, Section, Sheet } from "./ui";
@@ -22,10 +20,7 @@ import { langOf } from "@/lib/lang";
 function qrFor(l: OweLine): PayQrSource | null {
   const { doc } = l.bill;
   if (doc.currency !== "THB") return null;
-  if (l.toId !== ORGANISER_ID) {
-    const pp = payerPromptPay(doc, l.toId);
-    return pp && isValidPromptPayId(pp) ? { mode: "generate", promptpay: pp } : null;
-  }
+  if (l.toId !== ORGANISER_ID) return payerQr(doc, l.toId);
   return organiserQr(doc.payment, doc.currency);
 }
 

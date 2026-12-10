@@ -4,8 +4,9 @@ import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import { qrImageUrl } from "@/lib/client/profile";
 import { formatMoney } from "@/lib/money";
-import { effectiveQrMode, promptPayPayload } from "@/lib/promptpay";
-import type { PaymentInfo } from "@/lib/types";
+import { effectiveQrMode, isValidPromptPayId, promptPayPayload } from "@/lib/promptpay";
+import { billPayer, payerPromptPay } from "@/lib/settle";
+import type { PaymentInfo, SplitDoc } from "@/lib/types";
 import { Callout, ICON, Money } from "./ui";
 
 export type PayQrSource =
@@ -20,6 +21,17 @@ export function organiserQr(payment: PaymentInfo | undefined, currency: string):
   // An uploaded QR: refreshed daily in case it was replaced.
   if (mode === "upload" && payment.ownerId) return { mode, ownerId: payment.ownerId, version: Math.floor(Date.now() / 86_400_000) };
   return null;
+}
+
+/** The QR for paying a friend who paid (all or part of the bill): their QR picture or PromptPay, or null. */
+export function payerQr(doc: SplitDoc, personId: string): PayQrSource | null {
+  if (doc.currency !== "THB") return null;
+  const by = billPayer(doc);
+  if (by?.personId === personId && by.qrMode === "upload") {
+    return by.ownerId ? { mode: "upload", ownerId: by.ownerId, version: Math.floor(Date.now() / 86_400_000) } : null;
+  }
+  const pp = payerPromptPay(doc, personId);
+  return pp && isValidPromptPayId(pp) ? { mode: "generate", promptpay: pp } : null;
 }
 
 /**
