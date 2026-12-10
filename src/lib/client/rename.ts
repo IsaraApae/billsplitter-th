@@ -1,6 +1,6 @@
 "use client";
 
-import type { Person, SplitDoc } from "../types";
+import type { PaymentInfo, Person, SplitDoc } from "../types";
 import { getEditToken, getHistory, historyFromDoc, load, patchHistory, save, type HistoryEntry } from "./storage";
 
 type Look = Pick<Person, "name" | "emoji" | "color">;
@@ -58,15 +58,36 @@ export async function renameEverywhere(personId: string, look: Look, oldName?: s
   // Every shared split this device can edit that (may) include them.
   const mayInclude = (h: HistoryEntry) =>
     !h.members || h.members.some(isThem) || !h.personIds || h.personIds.includes(personId);
-  const candidates = history.filter((h) => getEditToken(h.id) && mayInclude(h));
+  return rewriteSplits(
+    history.filter((h) => getEditToken(h.id) && mayInclude(h)),
+    (doc) => (doc.people.some((p) => isThem(p) && !same(p, next)) ? { ...doc, people: doc.people.map(rename) } : null),
+  );
+}
+
+/**
+ * After you change how you get paid (Me): every split this device made gets
+ * the new PromptPay details, so links shared before you set up a QR show it
+ * too. Returns how many shared splits changed.
+ */
+export function payEverywhere(payment: PaymentInfo): Promise<number> {
+  const same = (p: PaymentInfo) =>
+    p.promptpay === payment.promptpay && p.note === payment.note && p.qrMode === payment.qrMode && p.ownerId === payment.ownerId;
+  return rewriteSplits(
+    getHistory().filter((h) => getEditToken(h.id)),
+    (doc) => (same(doc.payment) ? null : { ...doc, payment }),
+  );
+}
+
+/** Rewrites the shared splits `change` alters (null: leave it), a few at a time; how many changed. */
+async function rewriteSplits(candidates: HistoryEntry[], change: (doc: SplitDoc) => SplitDoc | null): Promise<number> {
   let changed = 0;
   async function update(h: HistoryEntry) {
     try {
       const r = await patient(`/api/splits/${h.id}`, { cache: "no-store" });
       if (!r.ok) return;
       const { doc } = (await r.json()) as { doc: SplitDoc };
-      if (!doc.people.some((p) => isThem(p) && !same(p, next))) return;
-      const updated: SplitDoc = { ...doc, people: doc.people.map(rename) };
+      const updated = change(doc);
+      if (!updated) return;
       const put = await patient(`/api/splits/${h.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", "x-edit-token": getEditToken(h.id)! },
@@ -76,7 +97,7 @@ export async function renameEverywhere(personId: string, look: Look, oldName?: s
       patchHistory(h.id, historyFromDoc(updated));
       changed++;
     } catch {
-      /* offline: that split keeps the old name */
+      /* offline: that split stays as it was */
     }
   }
   // A few at a time, so a long History is quick without flooding the server.
