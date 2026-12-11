@@ -162,6 +162,20 @@ export function setIam(name: string | null): void {
   else remove(IAM);
 }
 
+/**
+ * One link to What I owe for everyone in these bills: it carries the bills,
+ * and whoever opens it picks their own name.
+ */
+export const oweLink = (billIds: string[]) => `/owe?${new URLSearchParams({ b: billIds.join(",") })}`;
+
+/** Opened an oweLink: adds its bills to this browser. Whether there was one. */
+export function takeOweLink(search: string): boolean {
+  const q = new URLSearchParams(search);
+  const ids = /^[\w,-]+$/.test(q.get("b") ?? "") ? q.get("b")!.split(",").filter(Boolean).slice(0, 100) : [];
+  for (const id of [...ids].reverse()) rememberSeen(id, "split");
+  return ids.length > 0;
+}
+
 /** I picked myself in a bill (to pay or upload a slip): remember who, and my name. */
 export function rememberMe(billId: string, personId: string, name?: string): void {
   save(PICKS, { ...getPicks(), [billId]: personId });

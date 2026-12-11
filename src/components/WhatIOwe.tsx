@@ -4,13 +4,14 @@ import { ChevronRight, PartyPopper, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { inBatches } from "@/lib/client/batches";
-import { getEditToken, getIam, getPicks, getSeen, setIam } from "@/lib/client/storage";
+import { getEditToken, getIam, getPicks, getSeen, oweLink, setIam, takeOweLink } from "@/lib/client/storage";
 import { ORGANISER_ID } from "@/lib/calc";
 import { namesIn, unpaidPeople, whatIOwe, whoAmI, type LoadedBill, type OweGroup, type OweLine } from "@/lib/owed";
 import type { Person, SplitDoc } from "@/lib/types";
 import { PaidMark } from "./Payments";
 import { PayChooser } from "./PayChooser";
 import { organiserQr, payerQr, usePrefetchQr, type PayQrSource } from "./PayQr";
+import { ShareButtons } from "./ShareButtons";
 import { SlipCard } from "./SlipCard";
 import { type SlipResult } from "./SlipUpload";
 import { Avatar, Callout, ICON, Money, Section, Sheet } from "./ui";
@@ -123,6 +124,10 @@ async function loadOtherBills(
  * friends shared with them, grouped by who they pay.
  */
 export function WhatIOwe() {
+  // Opened from a What I owe link: take its bills first, then show the plain page.
+  useState(() => {
+    if (takeOweLink(location.search)) history.replaceState(null, "", "/owe");
+  });
   const [bills, setBills] = useState<LoadedBill[] | null>(null);
   const [failed, setFailed] = useState(0);
   const [name, setName] = useState<string | null>(getIam);
@@ -237,6 +242,8 @@ export function WhatIOwe() {
         <p className="px-5 text-[13px] text-ink-2">
           Everyone who still owes in these friends&apos; bills. Pick your name once; bills with that name count as yours.
         </p>
+        <ShareButtons url={`${location.origin}${oweLink(bills.map((b) => b.id))}`} title="What I owe" text="What I owe" />
+        <p className="px-5 text-[13px] text-ink-2">One link for everyone in these bills: each person who opens it picks their name.</p>
       </Section>
     );
   }
@@ -279,6 +286,13 @@ export function WhatIOwe() {
             </p>
           </>
         )}
+      </div>
+
+      <div className="space-y-2">
+        <ShareButtons url={`${location.origin}${oweLink(bills.map((b) => b.id))}`} title="What I owe" text="What I owe" />
+        <p className="px-5 text-[13px] text-ink-2">
+          One link for everyone in these bills: each person who opens it picks their name and sees what they owe.
+        </p>
       </div>
 
       {/* Paid already? One slip pays everything owed to that person, oldest bill first. */}
