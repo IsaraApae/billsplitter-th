@@ -1,9 +1,10 @@
 "use client";
 
-import { ChevronRight, PartyPopper, ReceiptText } from "lucide-react";
+import { Check, ChevronRight, Copy, PartyPopper, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { inBatches } from "@/lib/client/batches";
+import { copyWhenReady } from "@/lib/client/clipboard";
 import { getEditToken, getIam, getPicks, getSeen, oweLink, setIam, takeOweLink } from "@/lib/client/storage";
 import { ORGANISER_ID } from "@/lib/calc";
 import { namesIn, unpaidPeople, whatIOwe, whoAmI, type LoadedBill, type OweGroup, type OweLine } from "@/lib/owed";
@@ -137,6 +138,8 @@ export function WhatIOwe() {
   // Bumped after a slip is accepted, to reload everything.
   const [version, setVersion] = useState(0);
   const [stale, setStale] = useState(false);
+  // Who are you?: whose link was just copied.
+  const [copiedFor, setCopiedFor] = useState<string | null>(null);
   // The same organisers' other bills with me in them.
   const [others, setOthers] = useState<{ bills: LoadedBill[]; picks: Record<string, string> }>({ bills: [], picks: {} });
 
@@ -222,10 +225,10 @@ export function WhatIOwe() {
       <Section title="Who are you in these bills?">
         <ul className="card rows overflow-hidden">
           {choosable.map((p) => (
-            <li key={p.name}>
+            <li key={p.name} className="flex items-center pr-2">
               <button
                 type="button"
-                className="flex min-h-[56px] w-full items-center gap-3 px-5 text-left"
+                className="flex min-h-[56px] min-w-0 flex-1 items-center gap-3 px-5 text-left"
                 onClick={() => {
                   setIam(p.name);
                   setName(p.name);
@@ -235,12 +238,27 @@ export function WhatIOwe() {
                 <Avatar person={p} size={36} />
                 <span className="truncate font-semibold" {...langOf(p.name)}>{p.name}</span>
               </button>
+              <button
+                type="button"
+                className="chip min-h-10 shrink-0 px-3 text-[13px]"
+                aria-label={`Copy ${p.name}'s link`}
+                onClick={async () => {
+                  const url = `${location.origin}${oweLink(bills.map((b) => b.id), p.name, false)}`;
+                  if (!(await copyWhenReady(Promise.resolve(url)))) return;
+                  setCopiedFor(p.name);
+                  setTimeout(() => setCopiedFor((n) => (n === p.name ? null : n)), 2000);
+                }}
+              >
+                {copiedFor === p.name ? <Check size={16} {...ICON} aria-hidden /> : <Copy size={16} {...ICON} aria-hidden />}
+                {copiedFor === p.name ? "Copied" : "Copy link"}
+              </button>
             </li>
           ))}
         </ul>
         {choosable.length === 0 && <p className="card p-5 text-center text-ink-2">Everyone in these bills has paid.</p>}
         <p className="px-5 text-[13px] text-ink-2">
           Everyone who still owes in these friends&apos; bills. Pick your name once; bills with that name count as yours.
+          Copy link gives that person a link to their own list, without this question.
         </p>
       </Section>
     );

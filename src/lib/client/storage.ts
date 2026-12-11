@@ -166,8 +166,9 @@ export function setIam(name: string | null): void {
  * A link to What I owe: the bills (with who I am in each, when picked) and my
  * name, so it opens the same list in another browser or on another phone.
  */
-export function oweLink(billIds: string[], name: string | null): string {
-  const picks = getPicks();
+export function oweLink(billIds: string[], name: string | null, withPicks = true): string {
+  // Someone else's link (from Who are you?) goes by their name only.
+  const picks = withPicks ? getPicks() : {};
   const q = new URLSearchParams({ b: billIds.map((id) => (picks[id] ? `${id}.${picks[id]}` : id)).join(",") });
   if (name) q.set("me", name);
   return `/owe?${q}`;
