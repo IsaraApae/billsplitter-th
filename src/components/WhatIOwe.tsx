@@ -4,13 +4,14 @@ import { ChevronRight, PartyPopper, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { inBatches } from "@/lib/client/batches";
-import { getEditToken, getIam, getPicks, getSeen, setIam } from "@/lib/client/storage";
+import { getEditToken, getIam, getPicks, getSeen, oweLink, setIam, takeOweLink } from "@/lib/client/storage";
 import { ORGANISER_ID } from "@/lib/calc";
 import { namesIn, unpaidPeople, whatIOwe, whoAmI, type LoadedBill, type OweGroup, type OweLine } from "@/lib/owed";
 import type { Person, SplitDoc } from "@/lib/types";
 import { PaidMark } from "./Payments";
 import { PayChooser } from "./PayChooser";
 import { organiserQr, payerQr, usePrefetchQr, type PayQrSource } from "./PayQr";
+import { ShareButtons } from "./ShareButtons";
 import { SlipCard } from "./SlipCard";
 import { type SlipResult } from "./SlipUpload";
 import { Avatar, Callout, ICON, Money, Section, Sheet } from "./ui";
@@ -123,6 +124,10 @@ async function loadOtherBills(
  * friends shared with them, grouped by who they pay.
  */
 export function WhatIOwe() {
+  // Opened from a What I owe link: take its bills and name first, then show the plain page.
+  useState(() => {
+    if (takeOweLink(location.search)) history.replaceState(null, "", "/owe");
+  });
   const [bills, setBills] = useState<LoadedBill[] | null>(null);
   const [failed, setFailed] = useState(0);
   const [name, setName] = useState<string | null>(getIam);
@@ -280,6 +285,19 @@ export function WhatIOwe() {
           </>
         )}
       </div>
+
+      {count > 0 && (
+        <div className="space-y-2">
+          <ShareButtons
+            url={`${location.origin}${oweLink([...new Set(groups.flatMap((g) => g.lines.map((l) => l.billId)))], name)}`}
+            title="What I owe"
+            text="What I owe"
+          />
+          <p className="px-5 text-[13px] text-ink-2">
+            A link to this list, to open it in another browser or on another phone (like Safari instead of LINE).
+          </p>
+        </div>
+      )}
 
       {/* Paid already? One slip pays everything owed to that person, oldest bill first. */}
       <SlipCard<SlipResult>
