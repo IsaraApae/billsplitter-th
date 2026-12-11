@@ -163,32 +163,17 @@ export function setIam(name: string | null): void {
 }
 
 /**
- * A link to What I owe: the bills (with who I am in each, when picked) and my
- * name, so it opens the same list in another browser or on another phone.
+ * One link to What I owe for everyone in these bills: it carries the bills,
+ * and whoever opens it picks their own name.
  */
-export function oweLink(billIds: string[], name: string | null, withPicks = true): string {
-  // Someone else's link (from Who are you?) goes by their name only.
-  const picks = withPicks ? getPicks() : {};
-  const q = new URLSearchParams({ b: billIds.map((id) => (picks[id] ? `${id}.${picks[id]}` : id)).join(",") });
-  if (name) q.set("me", name);
-  return `/owe?${q}`;
-}
+export const oweLink = (billIds: string[]) => `/owe?${new URLSearchParams({ b: billIds.join(",") })}`;
 
-/** Opened an oweLink: adds its bills, picks and name to this browser. Whether there was one. */
+/** Opened an oweLink: adds its bills to this browser. Whether there was one. */
 export function takeOweLink(search: string): boolean {
   const q = new URLSearchParams(search);
-  const ids = /^[\w.,-]+$/.test(q.get("b") ?? "") ? q.get("b")!.split(",").filter(Boolean).slice(0, 100) : [];
-  if (ids.length === 0) return false;
-  const picks = getPicks();
-  for (const entry of [...ids].reverse()) {
-    const [id, person] = entry.split(".");
-    rememberSeen(id, "split");
-    if (person) picks[id] = person;
-  }
-  save(PICKS, picks);
-  const me = q.get("me")?.slice(0, 80);
-  if (me?.trim()) setIam(me);
-  return true;
+  const ids = /^[\w,-]+$/.test(q.get("b") ?? "") ? q.get("b")!.split(",").filter(Boolean).slice(0, 100) : [];
+  for (const id of [...ids].reverse()) rememberSeen(id, "split");
+  return ids.length > 0;
 }
 
 /** I picked myself in a bill (to pay or upload a slip): remember who, and my name. */
