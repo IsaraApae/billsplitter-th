@@ -2,7 +2,8 @@
 
 import { applyBp, calculate, itemsSubtotal } from "./calc";
 import { reconcileCharges } from "./charges";
-import { currencyExponent, parseMoney } from "./money";
+import { setCurrency } from "./fx";
+import { currencyExponent, isCurrency, parseMoney } from "./money";
 import type { ScanResult } from "./scanResult";
 import { cleanScannedItems, type DroppedLine } from "./scanFilter";
 import type { Item, PaymentInfo, SplitDoc } from "./types";
@@ -141,7 +142,16 @@ export function applyScan(
   const notes: string[] = [];
   // Same clean-up whichever engine read the receipt.
   const { items: scannedItems, dropped } = cleanScannedItems(scan.items);
-  // The split keeps its own currency (THB for new splits); there's no picker.
+  // The first receipt sets a new bill's currency; one picked by hand stays.
+  const read = scan.currency && isCurrency(scan.currency) ? scan.currency : null;
+  if (read && read !== doc.currency) {
+    if (doc.items.length === 0 && doc.currency === "THB") {
+      doc = setCurrency(doc, read);
+      notes.push(`Receipt is in ${read}: friends pay in baht at the rate above.`);
+    } else if (read !== "THB") {
+      notes.push(`This receipt looks like ${read}, but the bill is in ${doc.currency}. Check the currency.`);
+    }
+  }
   const currency = doc.currency;
   // The shop's name becomes the title, unless the user already typed one.
   const title = !doc.title.trim() && scan.merchant ? scan.merchant : doc.title;

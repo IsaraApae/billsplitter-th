@@ -12,7 +12,18 @@ import { ForEveryoneSection } from "./ForEveryoneSection";
 import { PrepaidSection } from "./PrepaidSection";
 import type { SetDoc } from "./Wizard";
 
-export function ExtrasStep({ doc, setDoc, calc }: { doc: SplitDoc; setDoc: SetDoc; calc: CalcResult }) {
+export function ExtrasStep({
+  doc,
+  setDoc,
+  calc,
+  pay,
+}: {
+  doc: SplitDoc;
+  setDoc: SetDoc;
+  calc: CalcResult;
+  /** the bill as friends pay it (in baht) */
+  pay: { doc: SplitDoc; calc: CalcResult };
+}) {
   const [pickOpen, setPickOpen] = useState(false);
   const d = doc.discount;
   const setDiscount = (patch: Partial<Discount>) => setDoc((x) => ({ ...x, discount: { ...x.discount, ...patch } }));
@@ -151,16 +162,16 @@ export function ExtrasStep({ doc, setDoc, calc }: { doc: SplitDoc; setDoc: SetDo
       <Section title="Rounding">
         <div className="card px-5 py-3">
           <Toggle
-            label={`Round to whole ${wholeUnitName(currency)}`}
+            label={`Round to whole ${wholeUnitName(pay.doc.currency)}`}
             hint={
               doc.roundUp ? (
                 <>
                   {doc.mode === "equal"
                     ? "Everyone's share is the same whole amount, yours too (each share rounded up), so you never lose money"
                     : "Everyone gets a whole amount, you too — friends round up or down, but together never less than their exact shares, so you never lose money"}
-                  {calc.roundingExtra > 0 && (
+                  {pay.calc.roundingExtra > 0 && (
                     <>
-                      {" "}(you save <Money value={calc.roundingExtra} currency={currency} className="text-positive" />)
+                      {" "}(you save <Money value={pay.calc.roundingExtra} currency={pay.doc.currency} className="text-positive" />)
                     </>
                   )}
                   .

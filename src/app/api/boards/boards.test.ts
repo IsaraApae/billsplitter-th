@@ -11,9 +11,10 @@ const { readReceiptTime } = vi.hoisted(() => ({
 vi.mock("@/lib/server/receiptTime", () => ({ readReceiptTime }));
 
 // No Redis settings in tests, so the routes run on the in-memory store.
-const { boardFor, boardPaidAt, boardOfSplit, boardStarts, claimSplits, createSplit, fastestBoardOfSplit, getPayments, setPayment, startReading, doneReading } = await import(
+const { boardFor, boardPaidAt, boardOfSplit, boardStarts, claimSplits, createSplit, fastestBoardOfSplit, createTrip, getPayments, setPayment, startReading, doneReading, updateTrip } = await import(
   "@/lib/server/redis"
 );
+const { fastestRanking } = await import("@/lib/server/board");
 const hidden = await import("./[id]/hidden/route");
 const receiptTimes = await import("./[id]/receipt-times/route");
 const paidTimes = await import("./[id]/paid-times/route");
@@ -95,6 +96,20 @@ describe("what counts in Who pays fastest (the organiser's sheet)", () => {
 
     await hidden.PUT(send("PUT", { owner: OWNER, hidden: [], onBills: true }), at(list));
     expect(await fastestBoardOfSplit(bill.id)).toBe(list);
+  });
+
+  it("doesn't count a bill while it's in a trip", async () => {
+    const owner = "phone-boards-trip-01";
+    const list = await boardFor(owner);
+    const [alone, tripped] = [await createSplit(doc()), await createSplit(doc())];
+    await claimSplits(owner, [alone, tripped]);
+    const trip = await createTrip(owner, "Osaka", [tripped.id]);
+    const counted = async () => (await fastestRanking(list))!.times[0].bills.map((b) => b.id).sort();
+    expect(await counted()).toEqual([alone.id]);
+    expect(await fastestBoardOfSplit(tripped.id)).toBeNull();
+    expect((await (await hidden.POST(send("POST", { owner }), at(list))).json()).bills).toHaveLength(1);
+    await updateTrip(trip, owner, { bills: [] });
+    expect(await counted()).toEqual([alone.id, tripped.id].sort());
   });
 });
 

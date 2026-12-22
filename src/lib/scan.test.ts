@@ -326,6 +326,19 @@ describe("friends' last split date", () => {
   });
 });
 
+describe("receipt in another currency", () => {
+  const scan = { items: [{ name: "ラーメン", qty: 2, price: 1960 }], subtotal: null, serviceCharge: null, vat: null, vatIncluded: true, discount: null, total: 1960, currency: "JPY" };
+
+  it("sets a new bill's currency, but never changes one picked by hand", () => {
+    const { doc } = applyScan(newDoc(), scan);
+    expect([doc.currency, doc.items[0].price, doc.receipt.total]).toEqual(["JPY", 980, 1960]);
+    const picked = applyScan({ ...newDoc(), currency: "CNY" }, scan);
+    expect(picked.doc.currency).toBe("CNY");
+    expect(picked.notes.join(" ")).toContain("looks like JPY");
+    expect(applyScan(newDoc(), { ...scan, currency: null }).doc.currency).toBe("THB");
+  });
+});
+
 describe("receipt merchant name", () => {
   const scan = { items: [{ name: "Rice", qty: 1, price: 50 }], subtotal: null, serviceCharge: null, vat: null, vatIncluded: false, discount: null, total: null, currency: "THB", merchant: "Yoshinoya Chamchuree Square" };
 

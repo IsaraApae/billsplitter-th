@@ -1,21 +1,22 @@
 import "server-only";
 import { payTimes, withoutHidden, withPaidTimes, withStarts, type PayerTimes } from "../owed";
 import { jsonError, readJson } from "./http";
-import { boardBills, boardHidden, boardPaidAt, boardSkipped, boardStarts, isOrganiserKey, isValidId, ownsBoard } from "./redis";
+import { billsInTrips, boardBills, boardHidden, boardPaidAt, boardSkipped, boardStarts, isOrganiserKey, isValidId, ownsBoard } from "./redis";
 
 type Bills = NonNullable<Awaited<ReturnType<typeof boardBills>>>;
 
 /**
  * "Who pays fastest" for a list, for the page and its link preview alike: bills the organiser
- * left out don't count, their own start and paid times do, and people they chose to hide aren't ranked.
+ * left out and bills in trips don't count, their own start and paid times do, and people they chose to hide aren't ranked.
  * Null if there's no such list.
  */
 export async function fastestRanking(id: string, now = Date.now()): Promise<{ bills: Bills; times: PayerTimes[]; billCount: number } | null> {
   const [bills, hidden, skipped, starts, paidAt] = await Promise.all([boardBills(id), boardHidden(id), boardSkipped(id), boardStarts(id), boardPaidAt(id)]);
   if (!bills) return null;
+  const inTrips = await billsInTrips(bills.map((b) => b.id));
   const counted = withPaidTimes(
     withStarts(
-      bills.filter((b) => !skipped.includes(b.id)),
+      bills.filter((b) => !skipped.includes(b.id) && !inTrips.has(b.id)),
       starts,
     ),
     paidAt,

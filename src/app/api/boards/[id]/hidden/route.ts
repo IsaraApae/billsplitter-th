@@ -4,6 +4,7 @@ import { ownerBody } from "@/lib/server/board";
 import { jsonError, safely } from "@/lib/server/http";
 import { rateLimit } from "@/lib/server/ratelimit";
 import {
+  billsInTrips,
   boardBills,
   boardHidden,
   boardOnBills,
@@ -31,7 +32,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/boards/[id]/hid
     const o = await ownerBody<Body>(req, id, MAX_BYTES);
     if (!o.ok) return o.res;
     const [all, hidden, skipped, starts, onBills] = await Promise.all([boardBills(id), boardHidden(id), boardSkipped(id), boardStarts(id), boardOnBills(id)]);
-    const bills = all ?? [];
+    const inTrips = await billsInTrips((all ?? []).map((b) => b.id));
+    const bills = (all ?? []).filter((b) => !inTrips.has(b.id));
     const people = payTimes(bills).map((p) => ({ key: p.key, ...p.look }));
     // Newest first, as in History.
     const list = bills
