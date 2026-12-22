@@ -762,6 +762,12 @@ export async function updateTrip(
   return "ok";
 }
 
+/** Which of these bills are in a trip: it settles them together, so they don't count in Who pays fastest. */
+export async function billsInTrips(ids: string[]): Promise<Set<string>> {
+  const trips = await Promise.all(ids.map((b) => db().get<string>(tripOfKey(b))));
+  return new Set(ids.filter((_, i) => trips[i]));
+}
+
 /** The trip a bill is in, for the link on the bill's page. */
 export async function tripOfBill(billId: string): Promise<{ id: string; title: string } | null> {
   const id = await db().get<string>(tripOfKey(billId));
@@ -834,10 +840,10 @@ export async function setBoardOnBills(id: string, on: boolean): Promise<void> {
   else await db().set(offBillsKey(id), "1", { ex: ORGANISER_TTL });
 }
 
-/** The list whose "Who pays fastest" a bill links to: its organiser's, unless they've switched that off. */
+/** The list whose "Who pays fastest" a bill links to: its organiser's, unless they've switched that off or it's in a trip (so not ranked). */
 export async function fastestBoardOfSplit(id: string): Promise<string | null> {
   const board = await boardOfSplit(id);
-  return board && (await boardOnBills(board)) ? board : null;
+  return board && (await boardOnBills(board)) && !(await billsInTrips([id])).size ? board : null;
 }
 
 // The time printed on a bill's receipt photo, kept once read so it isn't read (and paid for) again.
