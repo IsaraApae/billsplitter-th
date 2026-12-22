@@ -98,6 +98,37 @@ describe("what counts in Who pays fastest (the organiser's sheet)", () => {
     expect(await fastestBoardOfSplit(bill.id)).toBe(list);
   });
 
+  it("starts again each year, and keeps past years after their bills expire", async () => {
+    const owner = "phone-boards-year-01";
+    const list = await boardFor(owner);
+    // Bills from before any of this was kept: paid, and unpaid.
+    const old = await createSplit(doc({ title: "Old", date: "2026-11-20" }));
+    const owed = await createSplit(doc({ title: "Owed", date: "2026-12-30", people: [{ id: "me", name: "Isara" }, { id: "bank", name: "Bank" }] }));
+    const next = await createSplit(doc({ title: "New year", date: "2027-01-02" }));
+    await claimSplits(owner, [old, owed, next]);
+    await setPayment(old.id, "mint", { kind: "full" }, old.token);
+    forgetShareTime(old.id);
+    const seen = Date.parse("2027-01-10T12:00:00+07:00");
+    const titles = async (now: number, year?: number) => (await fastestRanking(list, now, year))!.times.flatMap((p) => p.bills.map((b) => b.title)).sort();
+    expect(await titles(seen)).toEqual(["New year"]);
+    expect(await titles(seen, 2026)).toEqual(["Old", "Owed"]);
+    const before = (await fastestRanking(list, seen, 2026))!;
+    expect(before.years).toEqual([2027, 2026]);
+
+    // Months later the bills are gone; 2026 still reads as it did, the unpaid one no longer counting.
+    const store = (globalThis as unknown as { __bsMem: Map<string, unknown> }).__bsMem;
+    for (const b of [old, owed, next]) store.delete(`split:${b.id}`);
+    const after = (await fastestRanking(list, seen + 200 * 86_400_000, 2026))!;
+    expect(after.times.map((p) => [p.look.name, Math.round(p.avgMs)])).toEqual(before.times.map((p) => [p.look.name, Math.round(p.avgMs)]));
+    expect(after.organiser).toBe("Isara");
+
+    // An expired bill can still be left out, and stays out.
+    const sheet = await (await hidden.POST(send("POST", { owner }), at(list))).json();
+    expect(sheet.bills.map((b: { title: string; expired: boolean }) => [b.title, b.expired])).toEqual([["New year", true], ["Owed", true], ["Old", true]]);
+    await hidden.PUT(send("PUT", { owner, hidden: [], skipped: [owed.id] }), at(list));
+    expect(await titles(seen, 2026)).toEqual(["Old"]);
+  });
+
   it("doesn't count a bill while it's in a trip", async () => {
     const owner = "phone-boards-trip-01";
     const list = await boardFor(owner);

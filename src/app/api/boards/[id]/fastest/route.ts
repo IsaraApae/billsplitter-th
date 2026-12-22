@@ -4,7 +4,7 @@ import { rateLimit } from "@/lib/server/ratelimit";
 import { isValidId } from "@/lib/server/redis";
 
 /**
- * The Who pays fastest ranking as data, fastest first (what /o/{id}/fastest shows anyone
+ * This year's Who pays fastest ranking as data, fastest first (what /o/{id}/fastest shows anyone
  * with the link): { times: [{ key, name, avgMs, paid, unpaid }] }. Used for a friend's
  * place and average when their splits are listed in History.
  */

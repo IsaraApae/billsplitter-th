@@ -1,25 +1,25 @@
-import { duration, whoStillOwes } from "@/lib/owed";
-import { fastestRanking } from "@/lib/server/board";
+import { duration } from "@/lib/owed";
+import { askedYear, fastestRanking } from "@/lib/server/board";
 import { isValidId, storageReady } from "@/lib/server/redis";
 import { rateLimit } from "@/lib/server/ratelimit";
 import { shareImage } from "@/lib/server/shareImage";
 
-/** Link preview for "Who pays fastest" (?v= only changes the URL, so previews refresh). */
+/** Link preview for "Who pays fastest" (?year= for a past one; ?v= only changes the URL, so previews refresh). */
 export async function GET(req: Request, ctx: RouteContext<"/api/og/f/[id]">) {
   const limited = await rateLimit(req, "og");
   if (limited) return limited;
   const { id } = await ctx.params;
   // The same ranking as the page.
-  const ranking = isValidId(id) && storageReady ? await fastestRanking(id).catch(() => null) : null;
+  const ranking = isValidId(id) && storageReady ? await fastestRanking(id, undefined, askedYear(new URL(req.url).searchParams.get("year"))).catch(() => null) : null;
   let img: Response;
   if (!ranking) img = await shareImage(null);
   else {
-    const { bills, times } = ranking;
+    const { organiser, times, year } = ranking;
     const first = times[0];
     const n = times.length;
     img = await shareImage({
       kicker: "", // no date: the ranking is what matters
-      title: `Who pays ${whoStillOwes(bills).organiser.name} fastest`,
+      title: `Who pays ${organiser} fastest, ${year}`,
       total: 0,
       currency: "THB",
       people: times.map((p) => p.look),

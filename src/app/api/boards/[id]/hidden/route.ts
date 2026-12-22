@@ -1,11 +1,9 @@
 import { billDay } from "@/lib/draft";
-import { payFrom, payTimes } from "@/lib/owed";
-import { ownerBody } from "@/lib/server/board";
+import { payFrom, rankPayers } from "@/lib/owed";
+import { ownerBody, payRecord } from "@/lib/server/board";
 import { jsonError, safely } from "@/lib/server/http";
 import { rateLimit } from "@/lib/server/ratelimit";
 import {
-  billsInTrips,
-  boardBills,
   boardHidden,
   boardOnBills,
   boardSkipped,
@@ -31,14 +29,18 @@ export async function POST(req: Request, ctx: RouteContext<"/api/boards/[id]/hid
   return safely(async () => {
     const o = await ownerBody<Body>(req, id, MAX_BYTES);
     if (!o.ok) return o.res;
-    const [all, hidden, skipped, starts, onBills] = await Promise.all([boardBills(id), boardHidden(id), boardSkipped(id), boardStarts(id), boardOnBills(id)]);
-    const inTrips = await billsInTrips((all ?? []).map((b) => b.id));
-    const bills = (all ?? []).filter((b) => !inTrips.has(b.id));
-    const people = payTimes(bills).map((p) => ({ key: p.key, ...p.look }));
+    const [record, hidden, skipped, starts, onBills] = await Promise.all([payRecord(id), boardHidden(id), boardSkipped(id), boardStarts(id), boardOnBills(id)]);
+    const lines = record?.lines ?? [];
+    const counted = new Set(lines.map((l) => l.bill.id)); // not bills in trips
+    const people = rankPayers(lines).map((p) => ({ key: p.key, ...p.look }));
     // Newest first, as in History.
-    const list = bills
+    const live = (record?.bills ?? [])
+      .filter((b) => counted.has(b.id))
       // `from`: when it counts from without a start of the organiser's own; `start`: theirs, if set.
-      .map((b) => ({ id: b.id, title: b.doc.title, day: billDay(b.doc), from: payFrom(b.doc, b.sharedAt), start: starts[b.id] ?? null, shared: !!b.sharedAt }))
+      .map((b) => ({ id: b.id, title: b.doc.title, day: billDay(b.doc), from: payFrom(b.doc, b.sharedAt), start: starts[b.id] ?? null, shared: !!b.sharedAt, expired: false }));
+    // Expired bills can still be left out, but their times are as they were saved.
+    const expired = new Map(lines.filter((l) => l.bill.seen).map(({ bill: b }) => [b.id, { id: b.id, title: b.title, day: b.day, from: b.from, start: null, shared: true, expired: true }]));
+    const list = [...live, ...expired.values()]
       .sort((a, b) => b.day.localeCompare(a.day) || a.title.localeCompare(b.title));
     return Response.json({ people, hidden, bills: list, skipped, onBills }, { headers: { "Cache-Control": "no-store" } });
   });
