@@ -235,6 +235,15 @@ export interface PayBill {
   source?: PaidSource;
   /** with the organiser's own time: what it would be without it (the slip or the tick) */
   auto?: { at: number; source: Exclude<PaidSource, "organiser"> };
+  /** the bill has expired (its times were saved): when it was last read. An unpaid one stops counting then. */
+  seen?: number;
+}
+
+/** One person's payment on one bill: what the ranking is worked out from, and what's saved of a bill. */
+export interface PayLine {
+  key: string;
+  look: Look;
+  bill: Omit<PayBill, "ms">;
 }
 
 export interface PayerTimes {
@@ -310,16 +319,10 @@ export function payFrom(doc: Pick<SplitDoc, "date" | "createdAt">, sharedAt?: st
   return Math.max(Date.parse(doc.createdAt), Date.parse(`${billDay(doc)}T00:00:00+07:00`));
 }
 
-/**
- * Friends ranked by how fast they pay the organiser, fastest first, from the bills as stored.
- * Each bill counts the time from payFrom to the tick; an unpaid bill counts the time so far,
- * so not paying moves them down. Ticks made before times were kept are left out. Bills are
- * read oldest first and ties go A–Z, so the order they arrive in never changes the ranking.
- */
-export function payTimes(bills: StoredBill[], now = Date.now()): PayerTimes[] {
-  const all: (PayerTimes & { sum: number })[] = [];
-  const ordered = [...bills].sort((a, b) => payFrom(a.doc, a.sharedAt) - payFrom(b.doc, b.sharedAt) || byText(a.id, b.id));
-  for (const b of ordered) {
+/** What each friend had to pay the organiser on these bills, and when they did. Ticks made before times were kept are left out. */
+export function payLines(bills: StoredBill[]): PayLine[] {
+  const out: PayLine[] = [];
+  for (const b of bills) {
     const from = payFrom(b.doc, b.sharedAt);
     for (const l of organiserLines(b.doc, { paid: b.paid, partial: b.partial })) {
       const m = b.doc.people.find((p) => p.id === l.personId);
@@ -329,34 +332,53 @@ export function payTimes(bills: StoredBill[], now = Date.now()): PayerTimes[] {
       const fix = b.paidFix && Object.hasOwn(b.paidFix, l.key) ? b.paidFix[l.key] : undefined;
       const paid = fix !== undefined ? { at: fix, source: "organiser" as const } : known;
       if (isPaid && !paid) continue;
-      const paidAt = paid?.at;
-      let p = all.find((x) => x.key === m.id || norm(x.look.name) === norm(m.name));
-      if (!p) {
-        p = { key: m.id, look: { name: m.name, emoji: m.emoji, color: m.color }, avgMs: 0, paid: 0, unpaid: 0, waitingMs: 0, bills: [], sum: 0 };
-        all.push(p);
-      }
-      const ms = Math.max(0, (isPaid ? paidAt! : now) - from);
-      p.sum += ms;
-      p.bills.unshift({
-        id: b.id,
-        title: b.doc.title,
-        day: billDay(b.doc),
-        amount: l.amount,
-        currency: b.doc.currency,
-        paidAt: isPaid ? paidAt : undefined,
-        ms,
-        ref: l.key,
-        from,
-        ...(isPaid ? { source: paid!.source, ...(fix !== undefined && known ? { auto: known } : {}) } : {}),
+      out.push({
+        key: m.id,
+        look: { name: m.name, emoji: m.emoji, color: m.color },
+        bill: {
+          id: b.id,
+          title: b.doc.title,
+          day: billDay(b.doc),
+          amount: l.amount,
+          currency: b.doc.currency,
+          paidAt: isPaid ? paid!.at : undefined,
+          ref: l.key,
+          from,
+          ...(isPaid ? { source: paid!.source, ...(fix !== undefined && known ? { auto: known } : {}) } : {}),
+        },
       });
-      if (isPaid) {
-        p.paid++;
-        p.fastestMs = Math.min(p.fastestMs ?? ms, ms);
-        p.slowestMs = Math.max(p.slowestMs ?? ms, ms);
-      } else {
-        p.unpaid++;
-        p.waitingMs = Math.max(p.waitingMs, ms);
-      }
+    }
+  }
+  return out;
+}
+
+/** The ranking from the bills as stored (see rankPayers). */
+export const payTimes = (bills: StoredBill[], now = Date.now()) => rankPayers(payLines(bills), now);
+
+/**
+ * Friends ranked by how fast they pay the organiser, fastest first. Each bill counts the time
+ * from payFrom to the tick; an unpaid bill counts the time so far, so not paying moves them
+ * down. Bills are read oldest first and ties go A–Z, so the order they arrive in never
+ * changes the ranking.
+ */
+export function rankPayers(lines: PayLine[], now = Date.now()): PayerTimes[] {
+  const all: (PayerTimes & { sum: number })[] = [];
+  for (const { key, look, bill } of [...lines].sort((a, b) => a.bill.from - b.bill.from || byText(a.bill.id, b.bill.id))) {
+    let p = all.find((x) => x.key === key || norm(x.look.name) === norm(look.name));
+    if (!p) {
+      p = { key, look, avgMs: 0, paid: 0, unpaid: 0, waitingMs: 0, bills: [], sum: 0 };
+      all.push(p);
+    }
+    const ms = Math.max(0, (bill.paidAt ?? bill.seen ?? now) - bill.from);
+    p.sum += ms;
+    p.bills.unshift({ ...bill, ms });
+    if (bill.paidAt !== undefined) {
+      p.paid++;
+      p.fastestMs = Math.min(p.fastestMs ?? ms, ms);
+      p.slowestMs = Math.max(p.slowestMs ?? ms, ms);
+    } else {
+      p.unpaid++;
+      p.waitingMs = Math.max(p.waitingMs, ms);
     }
   }
   return all
@@ -425,9 +447,10 @@ export function payChart(times: PayerTimes[]): {
  * them once the averages meet. null: paid up, or nobody below catches up.
  */
 export function passTimes(times: PayerTimes[], now = Date.now()): ({ at: number; by: Look } | null)[] {
-  const rate = (p: PayerTimes) => p.unpaid / p.bills.length;
+  // An unpaid bill that has expired no longer grows.
+  const rate = (p: PayerTimes) => (p.unpaid - p.bills.filter((b) => b.seen && b.paidAt === undefined).length) / p.bills.length;
   return times.map((a, i) => {
-    if (a.unpaid === 0) return null;
+    if (rate(a) === 0) return null;
     let first: { at: number; by: Look } | null = null;
     for (const b of times.slice(i + 1)) {
       const closing = rate(a) - rate(b);

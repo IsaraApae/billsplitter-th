@@ -14,33 +14,33 @@ import { BillHeader } from "@/components/Poster";
 import { Avatar, ICON, Money } from "@/components/ui";
 import { PLACE_COLORS, PODIUM_ORDER } from "@/lib/colors";
 import { langOf } from "@/lib/lang";
-import { DAY, duration, passTimes, payChart, whoStillOwes, type PayerTimes } from "@/lib/owed";
-import { fastestRanking } from "@/lib/server/board";
+import { DAY, duration, passTimes, payChart, type PayerTimes } from "@/lib/owed";
+import { askedYear, fastestRanking, thaiYear } from "@/lib/server/board";
 import { isValidId, storageReady } from "@/lib/server/redis";
 
 export const dynamic = "force-dynamic";
 
-const load = cache(async (id: string) => {
+const load = cache(async (id: string, year?: number) => {
   if (!isValidId(id) || !storageReady) return null;
   const now = Date.now();
-  const r = await fastestRanking(id, now); // a storage failure shows the error page
+  const r = await fastestRanking(id, now, year); // a storage failure shows the error page
   // Slips kept before their transfer time was read: the organiser's phone has them read.
   const untimed = r ? r.bills.some((b) => Object.values(b.slips ?? {}).some((list) => list.some((s) => s.paidAt === undefined))) : false;
-  return r && { organiser: whoStillOwes(r.bills).organiser, times: r.times, billCount: r.billCount, untimed, now, passes: passTimes(r.times, now) };
+  return r && { ...r, past: r.year !== thaiYear(now), untimed, now, passes: passTimes(r.times, now) };
 });
 
-export async function generateMetadata({ params }: PageProps<"/o/[id]/fastest">): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps<"/o/[id]/fastest">): Promise<Metadata> {
   const { id } = await params;
-  const b = await load(id);
+  const b = await load(id, askedYear((await searchParams).year));
   if (!b) return { title: "List not found", robots: { index: false } };
-  const title = `Who pays ${b.organiser.name} fastest`;
+  const title = `Who pays ${b.organiser} fastest, ${b.year}`;
   const first = b.times[0];
   const description = first
     ? `${first.look.name} pays fastest: ${duration(first.avgMs)} on average. Everyone ranked, bill by bill.`
     : "Everyone ranked by how fast they pay, once they've paid.";
   // Changes with the ranking, so a chat app's cached preview refreshes.
   const v = shortHash(b.times.map((p) => `${p.key}:${Math.round(p.avgMs / 3_600_000)}`).join());
-  const image = { url: `/api/og/f/${id}?v=${v}`, width: 1200, height: 630, alt: title };
+  const image = { url: `/api/og/f/${id}?year=${b.year}&v=${v}`, width: 1200, height: 630, alt: title };
   return {
     title,
     description,
@@ -64,9 +64,9 @@ const paidOn = (ms: number) =>
   new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Bangkok" });
 
 /** "Who pays fastest": everyone ranked by how long they take to pay the organiser, with every bill's time. */
-export default async function FastestPage({ params }: PageProps<"/o/[id]/fastest">) {
+export default async function FastestPage({ params, searchParams }: PageProps<"/o/[id]/fastest">) {
   const { id } = await params;
-  const b = await load(id);
+  const b = await load(id, askedYear((await searchParams).year));
   if (!b) notFound();
   const n = b.times.length;
   const chart = payChart(b.times);
@@ -74,25 +74,39 @@ export default async function FastestPage({ params }: PageProps<"/o/[id]/fastest
   const next = b.passes.reduce<{ i: number; at: number } | null>((best, p, i) => (p && (!best || p.at < best.at) ? { i, at: p.at } : best), null);
   return (
     <main className="mx-auto max-w-2xl space-y-6 px-4 pb-6 md:pb-16">
-      <BillHeader title="Who pays fastest" details={n === 0 ? "No payments yet" : `Paying ${b.organiser.name} · ${n} ${n === 1 ? "person" : "people"} · ${b.billCount} ${b.billCount === 1 ? "bill" : "bills"}`} />
+      <BillHeader title="Who pays fastest" details={n === 0 ? `${b.year} · No payments yet` : `${b.year} · Paying ${b.organiser} · ${n} ${n === 1 ? "person" : "people"} · ${b.billCount} ${b.billCount === 1 ? "bill" : "bills"}`} />
 
       <div className="flex items-center justify-between gap-2">
         <Link href={`/o/${id}`} className="inline-flex min-h-10 items-center gap-1 px-1 font-semibold text-accent">
-          <ChevronLeft size={20} {...ICON} aria-hidden /> Owed to {b.organiser.name}
+          <ChevronLeft size={20} {...ICON} aria-hidden /> Owed to {b.organiser}
         </Link>
         <FastestHide id={id} />
       </div>
+      {b.years.length > 1 && (
+        <nav className="flex gap-2 overflow-x-auto" aria-label="Year">
+          {b.years.map((y) => (
+            <Link
+              key={y}
+              href={`/o/${id}/fastest${y === thaiYear(b.now) ? "" : `?year=${y}`}`}
+              aria-current={y === b.year ? "page" : undefined}
+              className={cx("grid min-h-11 min-w-20 place-items-center rounded-[10px] px-4 font-semibold tabular-nums", y === b.year ? "bg-accent-fill text-accent-ink" : "bg-[var(--field)] text-ink-2")}
+            >
+              {y}
+            </Link>
+          ))}
+        </nav>
+      )}
       {b.untimed && <FastestSlipTimes id={id} />}
       {next && (
         <FastestNextPass at={next.at} by={b.passes[next.i]!.by} who={b.times[next.i].look} place={next.i + 1} serverNow={b.now} />
       )}
 
       {n === 0 ? (
-        <p className="card p-8 text-center text-ink-2">Once friends are ticked paid, they&apos;re ranked here.</p>
+        <p className="card p-8 text-center text-ink-2">Once friends are ticked paid on a {b.year} bill, they&apos;re ranked here. The ranking starts again every year.</p>
       ) : (
         <>
           <Podium top={b.times.slice(0, 5)} />
-          <FastestShare id={id} organiser={b.organiser.name} />
+          <FastestShare id={id} organiser={b.organiser} year={b.past ? b.year : undefined} />
           {chart.days.length > 1 && (
             <section className="card px-3 pt-3 pb-2" aria-label="Place through time">
               <h2 className="section-label px-1">Place through time</h2>
@@ -197,7 +211,7 @@ function PayerCard({
                 {/* The organiser's Change button sits under the amount, so the row keeps its width. */}
                 <span className="flex shrink-0 flex-col items-end">
                   <Money value={x.amount} currency={x.currency} className="text-[15px] font-semibold" />
-                  {paid && (
+                  {paid && !x.seen && (
                     <FastestPaidEdit
                       id={id}
                       bill={x.id}

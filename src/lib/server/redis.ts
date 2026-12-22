@@ -4,7 +4,7 @@ import type { RedisClientType } from "redis";
 import { after } from "next/server";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { billDay } from "../draft";
-import { oweLines } from "../owed";
+import { oweLines, type PayLine } from "../owed";
 import { paymentKeys } from "../settle";
 import type { Trip } from "../trip";
 import type { SplitDoc } from "../types";
@@ -690,7 +690,7 @@ export async function boardFor(owner: string): Promise<string> {
   if (existing && (await db().get<string>(boardKey(existing))) === owner) {
     // The list's own settings live as long as the list: otherwise someone hidden long ago would reappear.
     await Promise.all(
-      [boardKey(existing), organiserBoardKey(owner), hiddenKey(existing), skippedKey(existing), startsKey(existing), offBillsKey(existing), paidAtKey(existing)].map((k) =>
+      [boardKey(existing), organiserBoardKey(owner), hiddenKey(existing), skippedKey(existing), startsKey(existing), offBillsKey(existing), paidAtKey(existing), timesKey(existing)].map((k) =>
         db().expire(k, ORGANISER_TTL),
       ),
     );
@@ -870,6 +870,32 @@ export async function startReading(id: string, what: Reading = "receipts"): Prom
 
 export async function doneReading(id: string, what: Reading = "receipts"): Promise<void> {
   await db().del(readingKey(id, what));
+}
+
+// Each bill's pay times, saved with the list because bills themselves expire: Who pays fastest
+// keeps every year's ranking. Bill id → SavedTimes as JSON.
+// ponytail: one hash with every year in it, read whole; split by year if a list reaches thousands of bills.
+const timesKey = (id: string) => `board:${id}:times`;
+
+export interface SavedTimes {
+  /** when the bill was last read (ms) */
+  seen: number;
+  /** the organiser's name on it */
+  by: string;
+  lines: PayLine[];
+}
+
+export async function savedTimes(id: string): Promise<Record<string, SavedTimes>> {
+  const raw = await db().hgetall(timesKey(id));
+  return Object.fromEntries(Object.entries(raw).map(([bill, v]) => [bill, JSON.parse(v) as SavedTimes]));
+}
+
+/** Saves these bills' times; null forgets a bill's. */
+export async function saveTimes(id: string, changes: Record<string, SavedTimes | null>): Promise<void> {
+  const all = Object.entries(changes);
+  if (all.length === 0) return;
+  await Promise.all(all.map(([bill, t]) => (t ? db().hset(timesKey(id), bill, JSON.stringify(t)) : db().hdel(timesKey(id), bill))));
+  await db().expire(timesKey(id), ORGANISER_TTL);
 }
 
 /** When someone paid a bill (ms), as the organiser says (e.g. from their bank statement); `at: null` removes it. */

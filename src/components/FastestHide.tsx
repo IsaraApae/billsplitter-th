@@ -13,8 +13,8 @@ import { Avatar, Callout, ICON, Sheet, Toggle, cx } from "./ui";
 
 type Person5 = Pick<Person, "name" | "emoji" | "color"> & { key: string };
 type Hidden = { key: string; name: string };
-/** `from`: when it counts from on its own (ms); `start`: the organiser's own start, if set. */
-type Bill = { id: string; title: string; day: string; from: number; start: string | null; shared: boolean };
+/** `from`: when it counts from on its own (ms); `start`: the organiser's own start, if set; `expired`: only its times are left, which can't change. */
+type Bill = { id: string; title: string; day: string; from: number; start: string | null; shared: boolean; expired: boolean };
 
 /**
  * "Hide" on Who pays fastest: only on the phone this list belongs to. The organiser picks
@@ -238,7 +238,7 @@ export function FastestHide({ id }: { id: string }) {
                         {off && <Check size={16} {...ICON} />}
                       </span>
                     </label>
-                    {!off && (
+                    {!off && !b.expired && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
                         <span aria-hidden>Counts from</span>
                         <input

@@ -1,6 +1,8 @@
+import { after } from "next/server";
 import { jsonError, readJson, safely } from "@/lib/server/http";
 import { rateLimit } from "@/lib/server/ratelimit";
-import { claimSplits, isOrganiserKey, isValidId } from "@/lib/server/redis";
+import { payRecord } from "@/lib/server/board";
+import { boardOfSplit, claimSplits, isOrganiserKey, isValidId } from "@/lib/server/redis";
 
 /**
  * The organiser's phone says which splits it made: { owner, splits: [{ id,
@@ -20,6 +22,10 @@ export async function POST(req: Request) {
       (s): s is { id: string; token: string } =>
         !!s && typeof s.id === "string" && isValidId(s.id) && typeof s.token === "string" && s.token.length <= 100,
     );
-    return Response.json({ claimed: await claimSplits(body.owner, valid) });
+    const claimed = await claimSplits(body.owner, valid);
+    // New bills: a good time to save every bill's pay times, so none expires unsaved.
+    const board = claimed > 0 && valid[0] ? await boardOfSplit(valid[0].id) : null;
+    if (board) after(() => payRecord(board).then(() => {}, () => {}));
+    return Response.json({ claimed });
   });
 }
