@@ -9,11 +9,13 @@ import { askConfirm } from "@/lib/client/confirm";
 import { SCAN_EVENT, takePendingScan } from "@/lib/client/pendingScan";
 import { photoSrc, uploadReceiptPhoto } from "@/lib/client/photo";
 import { applyScan, billDay, totalMismatch, uid } from "@/lib/draft";
+import { setCurrency } from "@/lib/fx";
 import { formatMoney } from "@/lib/money";
 import type { DroppedLine } from "@/lib/scanFilter";
 import type { ScanResult } from "@/lib/scanResult";
 import type { SplitDoc } from "@/lib/types";
 import { DateField } from "../DateField";
+import { CurrencyRow, FxRow } from "../FxRows";
 import { ZoomableImage } from "../ZoomableImage";
 import { Callout, ICON, Money, MoneyInput, QtyStepper, Section, Sheet, cx } from "../ui";
 import type { SetDoc } from "./Wizard";
@@ -233,6 +235,16 @@ export function ItemsStep({
             <span>Date</span>
             <DateField label="Bill date" value={billDay(doc)} onChange={(date) => setDoc((d) => ({ ...d, date }))} />
           </div>
+          <CurrencyRow value={currency} onChange={(c) => setDoc((d) => setCurrency(d, c))} />
+          {currency !== "THB" && (
+            <FxRow
+            key={currency}
+            currency={currency}
+            fx={doc.fx}
+            total={calc.total}
+            onChange={(fx, auto) => setDoc((d) => (d.currency !== fx.currency || (auto && d.fx) ? d : { ...d, fx }))}
+          />
+          )}
         </div>
       </div>
 

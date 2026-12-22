@@ -6,6 +6,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { billDay } from "../draft";
 import { oweLines } from "../owed";
 import { paymentKeys } from "../settle";
+import type { Trip } from "../trip";
 import type { SplitDoc } from "../types";
 
 // Two supported backends:
@@ -701,6 +702,71 @@ export async function boardFor(owner: string): Promise<string> {
     db().set(organiserBoardKey(owner), id, { ex: ORGANISER_TTL }),
   ]);
   return id;
+}
+
+// ---- Trips: several of an organiser's bills settled together ---------------
+
+const tripKey = (id: string) => `trip:${id}`;
+const tripOfKey = (billId: string) => `split:${billId}:trip`;
+/** `by`: which phone made each bill (the organiser's or a friend's), never given out. */
+type StoredTrip = Trip & { owner: string; by: Record<string, string> };
+
+/** Only bills proven to be made on this phone, each once. */
+async function ownBills(owner: string, ids: string[]): Promise<string[]> {
+  const unique = [...new Set(ids)].filter(isValidId);
+  const owners = await Promise.all(unique.map((id) => db().get<string>(splitOwnerKey(id))));
+  return unique.filter((_, i) => owners[i] === owner);
+}
+
+const storeTrip = (id: string, trip: StoredTrip) =>
+  Promise.all([
+    db().set(tripKey(id), trip, { ex: ORGANISER_TTL }),
+    ...trip.bills.map((b) => db().set(tripOfKey(b), id, { ex: ORGANISER_TTL })),
+  ]);
+
+export async function createTrip(owner: string, title: string, bills: string[]): Promise<string> {
+  const id = newId();
+  const own = await ownBills(owner, bills);
+  await storeTrip(id, { owner, title, bills: own, by: Object.fromEntries(own.map((b) => [b, owner])), rates: {}, paid: [], settled: [] });
+  return id;
+}
+
+/**
+ * A trip without its phones' keys, which no response may give out: `hosts` numbers them
+ * instead (0 = the organiser), so "me" in a friend's bill isn't taken for the organiser.
+ */
+export async function getTrip(id: string): Promise<(Trip & { hosts: Record<string, number> }) | null> {
+  const t = isValidId(id) ? await db().get<StoredTrip>(tripKey(id)) : null;
+  if (!t) return null;
+  const phones = [...new Set([t.owner, ...t.bills.map((b) => t.by[b])])];
+  const hosts = Object.fromEntries(t.bills.map((b) => [b, phones.indexOf(t.by[b])]));
+  return { title: t.title, bills: t.bills, rates: t.rates, paid: t.paid, settled: t.settled, hosts };
+}
+
+/** The organiser changes anything; anyone else with the link can only `add` bills they made. */
+export async function updateTrip(
+  id: string,
+  owner: string,
+  { add = [], ...patch }: Partial<Trip> & { add?: string[] },
+): Promise<UpdateResult | "full"> {
+  const t = await db().get<StoredTrip>(tripKey(id));
+  if (!t) return "not_found";
+  const own = await ownBills(owner, add);
+  if (t.owner !== owner && (Object.keys(patch).length > 0 || own.length === 0)) return "forbidden";
+  // `bills` only takes bills out; new ones come in through `add`.
+  const kept = patch.bills ? t.bills.filter((b) => patch.bills!.includes(b)) : t.bills;
+  const bills = [...new Set([...kept, ...own])];
+  if (bills.length > 100) return "full";
+  await Promise.all(t.bills.filter((b) => !bills.includes(b)).map((b) => db().del(tripOfKey(b))));
+  await storeTrip(id, { ...t, ...patch, bills, by: Object.fromEntries(bills.map((b) => [b, t.by[b] ?? owner])) });
+  return "ok";
+}
+
+/** The trip a bill is in, for the link on the bill's page. */
+export async function tripOfBill(billId: string): Promise<{ id: string; title: string } | null> {
+  const id = await db().get<string>(tripOfKey(billId));
+  const t = id ? await getTrip(id) : null;
+  return id && t?.bills.includes(billId) ? { id, title: t.title } : null;
 }
 
 // ---- "Who pays fastest": people the organiser leaves out --------------------

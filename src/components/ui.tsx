@@ -173,7 +173,8 @@ export function MoneyInput({
   const [seen, setSeen] = useState(`${value}|${currency}`);
   if (seen !== `${value}|${currency}`) {
     setSeen(`${value}|${currency}`);
-    if ((parseMoney(text, currency, allowNegative) ?? 0) !== value) setText(fmt(value));
+    // Another currency also changes the decimals shown (9000.00 baht, 9000 yen).
+    if (!seen.endsWith(`|${currency}`) || (parseMoney(text, currency, allowNegative) ?? 0) !== value) setText(fmt(value));
   }
   const parsed = parseMoney(text, currency, allowNegative);
   const invalid = text.trim() !== "" && parsed === null;

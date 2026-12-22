@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, ChevronRight, Copy, PartyPopper, Pencil, QrCode, BanknoteArrowUp, Trophy, ZoomIn } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, Luggage, PartyPopper, Pencil, QrCode, BanknoteArrowUp, Trophy, ZoomIn } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { linkJustCopied } from "@/lib/client/clipboard";
 import { getEditToken, getHistory, historyFromDoc, patchHistory, rememberMe, rememberSeen } from "@/lib/client/storage";
 import { billDate } from "@/lib/draft";
 import { ME_ID, organiserFirstByName } from "@/lib/friends";
+import { originalCalc, rateLine, rateSource } from "@/lib/fx";
 import { formatStep, wholeUnitName } from "@/lib/money";
 import { splitVersion } from "@/lib/shareVersion";
 import { accountNumber, formatPromptPayId } from "@/lib/promptpay";
@@ -55,6 +56,7 @@ export function SharedView({
   initialSlipped = [],
   qr,
   fastestHref = null,
+  trip = null,
 }: {
   id: string;
   doc: SplitDoc;
@@ -65,11 +67,15 @@ export function SharedView({
   /** who has a slip on this bill (person ids or transfer keys) */
   initialSlipped?: string[];
   qr: PayQrSource | null;
+  /** the trip this bill is settled with, if it's in one */
+  trip?: { id: string; title: string } | null;
   /** the organiser's Who pays fastest page, if they've made a list */
   fastestHref?: string | null;
 }) {
   const router = useRouter();
   const calc = useMemo(() => calculate(doc), [doc]);
+  // Another currency: the amounts as on the bill, next to the baht.
+  const original = useMemo(() => originalCalc(doc), [doc]);
   const [paid, setPaid] = useState<Set<string>>(() => new Set(initialPaid));
   const [partial, setPartial] = useState<Record<string, number>>(initialPartial);
   const [slipped, setSlipped] = useState<Set<string>>(() => new Set(initialSlipped));
@@ -320,9 +326,25 @@ export function SharedView({
         title={doc.title}
       >
         <Money value={calc.total} currency={doc.currency} className="scene-total mt-3" />
+        {original && doc.fx && (
+          <p className="mt-1 text-[15px]">
+            <Money value={original.calc.total} currency={original.currency} className="font-semibold" /> · {rateLine(doc.fx)} · {rateSource(doc.fx)}
+          </p>
+        )}
       </BillHeader>
 
       {justCopied && <Callout tone="success">Link copied. Paste it in your group chat.</Callout>}
+
+      {trip && (
+        <Link href={`/t/${trip.id}`} className="card flex min-h-[68px] items-center gap-3 py-3 pr-4 pl-5">
+          <Luggage size={22} {...ICON} className="shrink-0 text-accent" aria-hidden />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold">Part of {trip.title}</span>
+            <span className="block text-[13px] text-ink-2">Pay there instead: what you owe each other cancels out first</span>
+          </span>
+          <ChevronRight size={20} {...ICON} className="shrink-0 text-ink-3" aria-hidden />
+        </Link>
+      )}
 
       <section className="card px-5 py-4">
         <div role="group" aria-label="Payment progress">
@@ -501,6 +523,7 @@ export function SharedView({
                   <PersonCard
                     key={p.personId}
                     person={asShare(p)}
+                    original={original ? { value: original.calc.people.find((x) => x.personId === p.personId)?.total ?? 0, currency: original.currency } : undefined}
                     profile={profile}
                     currency={doc.currency}
                     mode={doc.mode}
@@ -538,6 +561,7 @@ export function SharedView({
                 <PersonCard
                   key={p.personId}
                   person={p}
+                  original={original ? { value: original.calc.people.find((x) => x.personId === p.personId)?.total ?? 0, currency: original.currency } : undefined}
                   profile={profile}
                   currency={doc.currency}
                   mode={doc.mode}
@@ -674,7 +698,12 @@ export function SharedView({
                   {doc.items[i].qty > 1 && <span className="text-ink-2">{doc.items[i].qty}× </span>}
                   {l.name}
                 </span>
-                <Money value={l.lineTotal} currency={doc.currency} tone={l.lineTotal < 0 ? "negative" : undefined} />
+                <span className="shrink-0">
+                  {original && (
+                    <Money value={original.calc.lines[i]?.lineTotal ?? 0} currency={original.currency} className="mr-2 text-[13px] text-ink-2" />
+                  )}
+                  <Money value={l.lineTotal} currency={doc.currency} tone={l.lineTotal < 0 ? "negative" : undefined} />
+                </span>
               </li>
             ))}
           </ul>

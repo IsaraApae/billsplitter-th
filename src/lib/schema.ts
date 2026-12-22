@@ -13,6 +13,63 @@ const bp = z.number().int().min(0).max(10000);
 export const RECEIPT_PHOTO_RE =
   /^(https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/(receipts|slips)\/[\w.-]+|dev:[rs]-[0-9a-f]{16})$/i;
 
+/** Every amount of a bill: a bill in another currency keeps them twice, in baht and as entered (`fx.original`). */
+const amounts = {
+  items: z
+    .array(
+      z.object({
+        id,
+        name,
+        qty: z.number().int().min(1).max(999),
+        price: z.number().int().min(-1_000_000_000_00).max(1_000_000_000_00), // negative = discount on one item
+        assigned: z.array(id).max(50),
+        shares: z.record(id, z.number().int().min(1).max(999)).optional(),
+      }),
+    )
+    .min(1)
+    .max(300),
+  discount: z.object({
+    enabled: z.boolean(),
+    type: z.enum(["percent", "fixed"]),
+    value: money,
+    scope: z.enum(["all", "selected"]),
+    itemIds: z.array(id).max(300),
+  }),
+  service: z.object({ enabled: z.boolean(), rateBp: bp, amount: money.optional(), base: z.number().int().optional() }),
+  vat: z.object({ enabled: z.boolean(), rateBp: bp, amount: money.optional(), base: z.number().int().optional() }),
+  receiptRounding: z.object({ amount: z.number().int().min(-1_000_000).max(1_000_000), base: z.number().int() }).optional(),
+  receipt: z.object({ subtotal: money.nullable(), total: money.nullable() }),
+  prepaid: z
+    .array(z.object({ personId: id, amount: money, promptpay: z.string().regex(/^\d{0,15}$/).optional() }))
+    .max(50)
+    .optional(),
+  forEveryone: money.optional(),
+};
+
+const rate = z.object({
+  currency: z.enum(CURRENCIES),
+  rate: z.number().positive().max(100_000),
+  mode: z.enum(["now", "average", "own"]),
+  date: z.iso.date(),
+  from: z.iso.date().optional(),
+});
+
+const splitId = z.string().regex(/^[\w-]{16}$/);
+
+/** What the organiser can change about a trip (any part of it); `add` puts more bills in (anyone with the link, their own bills). */
+export const tripPatchSchema = z
+  .object({
+    title: z.string().trim().min(1).max(80).transform(nfc),
+    bills: z.array(splitId).max(100),
+    add: z.array(splitId).max(100),
+    rates: z.partialRecord(z.enum(CURRENCIES), rate),
+    paid: z
+      .array(z.object({ from: id, to: id, amount: money, at: z.iso.datetime(), done: z.boolean().optional() }))
+      .max(500),
+    settled: z.array(splitId).max(100),
+  })
+  .partial();
+
 export const splitDocSchema = z
   .object({
     v: z.literal(1),
@@ -20,6 +77,8 @@ export const splitDocSchema = z
     createdAt: z.iso.datetime(),
     date: z.iso.date().optional(),
     currency: z.enum(CURRENCIES),
+    fx: rate.extend({ original: z.object(amounts).optional() }).optional(),
+    ...amounts,
     mode: z.enum(["equal", "itemized", "people"]),
     people: z
       .array(
@@ -32,29 +91,6 @@ export const splitDocSchema = z
       )
       .min(1)
       .max(50),
-    items: z
-      .array(
-        z.object({
-          id,
-          name,
-          qty: z.number().int().min(1).max(999),
-          price: z.number().int().min(-1_000_000_000_00).max(1_000_000_000_00), // negative = discount on one item
-          assigned: z.array(id).max(50),
-          shares: z.record(id, z.number().int().min(1).max(999)).optional(),
-        }),
-      )
-      .min(1)
-      .max(300),
-    discount: z.object({
-      enabled: z.boolean(),
-      type: z.enum(["percent", "fixed"]),
-      value: money,
-      scope: z.enum(["all", "selected"]),
-      itemIds: z.array(id).max(300),
-    }),
-    service: z.object({ enabled: z.boolean(), rateBp: bp, amount: money.optional(), base: z.number().int().optional() }),
-    vat: z.object({ enabled: z.boolean(), rateBp: bp, amount: money.optional(), base: z.number().int().optional() }),
-    receiptRounding: z.object({ amount: z.number().int().min(-10_000).max(10_000), base: z.number().int() }).optional(),
     payment: z.object({
       promptpay: z.string().regex(/^\d{0,15}$/).default(""),
       note: z.string().max(300).default(""),
@@ -62,12 +98,7 @@ export const splitDocSchema = z
       ownerId: z.string().regex(/^[\w-]{16}$/).optional(),
       custom: z.boolean().optional(),
     }),
-    receipt: z.object({ subtotal: money.nullable(), total: money.nullable() }),
     roundUp: z.boolean().optional(),
-    prepaid: z
-      .array(z.object({ personId: id, amount: money, promptpay: z.string().regex(/^\d{0,15}$/).optional() }))
-      .max(50)
-      .optional(),
     paidBy: z
       .object({
         personId: id,
@@ -76,7 +107,6 @@ export const splitDocSchema = z
         ownerId: z.string().regex(/^[\w-]{16}$/).optional(),
       })
       .optional(),
-    forEveryone: money.optional(),
     forEveryoneSame: z.boolean().optional(),
     settle: z.enum(["organiser", "direct"]).optional(),
     leftoverToFriends: z.boolean().optional(),

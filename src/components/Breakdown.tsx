@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { CalcResult } from "@/lib/calc";
+import { originalCalc, rateLine, rateSource } from "@/lib/fx";
 import type { SplitDoc } from "@/lib/types";
 import { Money } from "./ui";
 
@@ -10,12 +11,13 @@ export function Breakdown({
   doc,
   calc,
 }: {
-  doc: Pick<SplitDoc, "currency" | "discount" | "service" | "vat">;
+  doc: SplitDoc;
   calc: CalcResult;
 }) {
   const c = doc.currency;
   const d = doc.discount;
   const discountLabel = `${d.type === "percent" ? `Discount ${pct(d.value)}` : "Discount"}${d.scope === "selected" ? " (selected)" : ""}`;
+  const original = originalCalc(doc);
   const rows: { k: string; v: ReactNode }[] = [
     { k: "Items subtotal", v: <Money value={calc.itemsSubtotal} currency={c} tone={calc.itemsSubtotal < 0 ? "negative" : undefined} /> },
   ];
@@ -40,6 +42,19 @@ export function Breakdown({
           <Money value={calc.total} currency={c} className="text-[24px] font-bold tracking-tight" />
         </dd>
       </div>
+      {original && doc.fx && (
+        <div className="flex min-h-[52px] items-center justify-between gap-4 px-5 py-3">
+          <dt className="text-ink-2">
+            On the bill
+            <span className="block text-[13px]">
+              {rateLine(doc.fx)} · {rateSource(doc.fx)}
+            </span>
+          </dt>
+          <dd>
+            <Money value={original.calc.total} currency={original.currency} />
+          </dd>
+        </div>
+      )}
     </dl>
   );
 }

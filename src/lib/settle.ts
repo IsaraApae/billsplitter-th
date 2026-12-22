@@ -60,9 +60,13 @@ export function paidAtRestaurant(doc: SplitDoc, calc: CalcResult = calculate(doc
 export function transfers(doc: SplitDoc, calc: CalcResult = calculate(doc)): Transfer[] {
   const paid = paidAtRestaurant(doc, calc);
   const net = calc.people.map((r) => ({ id: r.personId, net: (paid.get(r.personId) ?? 0) - (r.total - r.forEveryone) }));
+  return fewestTransfers(net, doc.roundUp ? wholeUnit(doc.currency) : 1);
+}
+
+/** Who pays whom so every balance (+ is owed, − owes) comes to zero, biggest first; each rounded up to `unit`. */
+export function fewestTransfers(net: { id: string; net: number }[], unit = 1): Transfer[] {
   const debtors = net.filter((x) => x.net < 0).map((x) => ({ id: x.id, left: -x.net })).sort((a, b) => b.left - a.left || a.id.localeCompare(b.id));
   const creditors = net.filter((x) => x.net > 0).map((x) => ({ id: x.id, left: x.net })).sort((a, b) => b.left - a.left || a.id.localeCompare(b.id));
-  const unit = doc.roundUp ? wholeUnit(doc.currency) : 1;
   const out: Transfer[] = [];
   let i = 0;
   let j = 0;

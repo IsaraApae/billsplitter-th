@@ -8,12 +8,14 @@ import { friendPromptPay } from "@/lib/client/friendsStore";
 import { compressImage } from "@/lib/client/image";
 import { getProfile, paymentFromProfile, qrImageUrl, saveProfile } from "@/lib/client/profile";
 import { totalMismatch } from "@/lib/draft";
+import { originalCalc } from "@/lib/fx";
 import { wholeUnitName } from "@/lib/money";
 import { organiserFirstByName } from "@/lib/friends";
 import { effectiveQrMode, formatPromptPayId, isValidPromptPayId, normalizePromptPayInput } from "@/lib/promptpay";
 import { billPayer, settlesDirectly, transfers } from "@/lib/settle";
 import type { SplitDoc } from "@/lib/types";
 import { Breakdown } from "../Breakdown";
+import { FxRow } from "../FxRows";
 import { PersonCard, TapHint } from "../PersonCard";
 import { asShare, TransferRow } from "../Transfers";
 import { organiserQr, QrPreview } from "../PayQr";
@@ -67,6 +69,7 @@ export function ReviewStep({
   const numberOk = isValidPromptPayId(number);
   const printedTotal = doc.receipt.total;
   const direct = settlesDirectly(doc);
+  const original = originalCalc(doc);
   const payer = billPayer(doc);
   const payerPerson = payer && doc.people.find((p) => p.id === payer.personId);
   const payerPp = payer?.promptpay ?? "";
@@ -85,6 +88,20 @@ export function ReviewStep({
           onChange={(e) => setDoc((d) => ({ ...d, title: e.target.value }))}
         />
       </div>
+
+      {(doc.fx || doc.currency !== "THB") && (
+        <Section title="Exchange rate">
+          <div className="card">
+            <FxRow
+              key={doc.fx?.currency ?? doc.currency}
+              currency={doc.fx?.currency ?? doc.currency}
+              fx={doc.fx}
+              total={original?.calc.total ?? calc.total}
+              onChange={(fx, auto) => setDoc((d) => (d.currency !== fx.currency || (auto && d.fx) ? d : { ...d, fx }))}
+            />
+          </div>
+        </Section>
+      )}
 
       {doc.people.length === 0 ? (
         <Callout tone="warn">
@@ -120,7 +137,7 @@ export function ReviewStep({
               (x) => x.p.personId,
               (x) => x.p.name,
             ).map(({ p, profile }) => (
-              <PersonCard key={p.personId} person={direct ? asShare(p) : p} profile={profile} currency={doc.currency} mode={doc.mode} />
+              <PersonCard key={p.personId} person={direct ? asShare(p) : p} profile={profile} currency={doc.currency} mode={doc.mode} original={original ? { value: original.calc.people.find((x) => x.personId === p.personId)?.total ?? 0, currency: original.currency } : undefined} />
             ))}
           </ul>
           <TapHint mode={doc.mode} />
@@ -409,7 +426,7 @@ export function ReviewStep({
                 {profile.qrMode === "generate" && isValidPromptPayId(profile.promptpay)
                   ? doc.currency === "THB"
                     ? "Each person's QR includes their amount"
-                    : "QR only works for THB splits"
+                    : "Friends get a QR once there's an exchange rate"
                   : profile.note || "Add your QR or bank details in Me"}
               </span>
             </span>

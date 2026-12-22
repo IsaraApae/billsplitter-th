@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { calculate } from "@/lib/calc";
 import { rememberPeople, rememberPromptPays } from "@/lib/client/friendsStore";
 import { claimSplit } from "@/lib/client/claim";
+import { getTrips, saveTrip, takeTripPeople } from "@/lib/client/trips";
 import { copyWhenReady, markLinkCopied } from "@/lib/client/clipboard";
 import { askConfirm } from "@/lib/client/confirm";
 import { hasPendingScan, SCAN_EVENT } from "@/lib/client/pendingScan";
@@ -21,6 +22,8 @@ import {
 } from "@/lib/client/storage";
 import { billDate, defaultTitle, newDoc, toDay } from "@/lib/draft";
 import { toPeople } from "@/lib/friends";
+import { inOriginal, setCurrency, toBaht } from "@/lib/fx";
+import { isCurrency } from "@/lib/money";
 import { paymentSummary, settlesDirectly } from "@/lib/settle";
 import { splitVersion } from "@/lib/shareVersion";
 import type { Person, SplitDoc } from "@/lib/types";
@@ -46,6 +49,8 @@ export interface DraftState {
   step: number;
   /** id of the shared split being edited (set after the first share) */
   editingId: string | null;
+  /** the trip this new bill goes into once shared */
+  tripId?: string;
 }
 
 export type SetDoc = (fn: (d: SplitDoc) => SplitDoc) => void;
@@ -86,13 +91,20 @@ function usableDraft(s: DraftState | null): s is DraftState {
 }
 
 /** Initial state from localStorage, or a request to load a shared split (?edit=id). */
-function boot(editId: string | null): { draft: DraftState; editId: string | null; error: string | null; isNew: boolean } {
+function boot(editId: string | null, trip: { id: string; currency: string | null } | null): { draft: DraftState; editId: string | null; error: string | null; isNew: boolean } {
   const saved = load<DraftState | null>(DRAFT_KEY, null);
   const isNew = !usableDraft(saved);
   let draft = isNew ? freshState() : saved!;
   // A draft nobody has started (no items, no date picked) belongs to today.
   if (!draft.editingId && draft.doc.items.length === 0 && !draft.doc.date && toDay(new Date(draft.doc.createdAt)) !== toDay(new Date())) {
     draft = { ...draft, doc: { ...draft.doc, createdAt: new Date().toISOString() } };
+  }
+  if (trip && !draft.editingId) {
+    const { doc } = draft;
+    // An untouched draft starts in the trip's currency.
+    const start = trip.currency && isCurrency(trip.currency) && doc.items.length === 0 && doc.currency === "THB";
+    const people = doc.items.length === 0 ? takeTripPeople() : null;
+    draft = { ...draft, tripId: trip.id, doc: { ...(start ? setCurrency(doc, trip.currency!) : doc), ...(people ? { people } : {}) } };
   }
   if (!editId) return { draft, editId: null, error: null, isNew };
   if (!getEditToken(editId))
@@ -104,13 +116,15 @@ export function Wizard() {
   // Read ?edit from the router, not window.location: on a client-side
   // navigation (Shared page → "Edit this split") this component can render
   // before the address bar changes, and would miss the request.
-  const editParam = useSearchParams().get("edit");
+  const search = useSearchParams();
+  const editParam = search.get("edit");
+  const tripParam = search.get("trip");
   const router = useRouter();
-  const [init] = useState(() => boot(editParam));
+  const [init] = useState(() => boot(editParam, tripParam ? { id: tripParam, currency: search.get("cur") } : null));
   const [state, setState] = useState<DraftState | null>(init.editId ? null : init.draft);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(init.error);
-  const [crewOpen, setCrewOpen] = useState(init.isNew && !init.editId);
+  const [crewOpen, setCrewOpen] = useState(init.isNew && !init.editId && init.draft.doc.people.length < 2);
   const loadingEdit = state === null;
 
   // Load a shared split for editing.
@@ -122,7 +136,7 @@ export function Wizard() {
       .then(async (r) => {
         const data = await r.json().catch(() => null);
         if (!r.ok || !data?.doc) throw new Error(data?.message ?? "Couldn't load that split.");
-        setState({ doc: data.doc, step: 0, editingId: editId });
+        setState({ doc: inOriginal(data.doc), step: 0, editingId: editId });
       })
       .catch((e: Error) => {
         setState(draft);
@@ -148,9 +162,16 @@ export function Wizard() {
     document.documentElement.toggleAttribute("data-compact", working);
   }, [working]);
 
-  const calc = useMemo(() => (state ? calculate(state.doc) : null), [state]);
+  // Rounding is for what friends pay, so in another currency only the baht amounts are rounded.
+  const calc = useMemo(() => (state ? calculate(state.doc.fx ? { ...state.doc, roundUp: false } : state.doc) : null), [state]);
+  // What friends pay: the bill in baht (the same bill when it's in baht already).
+  const pay = useMemo(() => {
+    if (!state) return null;
+    const doc = toBaht(state.doc);
+    return { doc, calc: calculate(doc) };
+  }, [state]);
 
-  if (!state || !calc || loadingEdit) {
+  if (!state || !calc || !pay || loadingEdit) {
     return (
       <div className="mx-auto max-w-2xl p-6 text-center text-ink-2" aria-live="polite">
         {loadingEdit ? "Loading split…" : ""}
@@ -188,13 +209,13 @@ export function Wizard() {
     if (!calc?.complete) return;
     setBusy(true);
     setError(null);
-    const clean: SplitDoc = {
+    const clean: SplitDoc = toBaht({
       ...doc,
       title: doc.title.trim() || defaultTitle(billDate(doc)),
       people: doc.people.map((p, i) => ({ ...p, name: p.name.trim() || `Person ${i + 1}` })),
       items: doc.items.map((it, i) => ({ ...it, name: it.name.trim() || `Item ${i + 1}` })),
       payment: doc.payment?.custom ? doc.payment : paymentFromProfile(getProfile()),
-    };
+    });
     // Copy the link as part of this tap (phones only allow copying then); it's filled in once saved.
     let giveLink: (url: string) => void = () => {};
     let noLink: () => void = () => {};
@@ -217,7 +238,7 @@ export function Wizard() {
       if (!editing) setEditToken(id, data.token);
       // So friends' "What I owe" finds this bill even if they never get its link.
       const editToken = editing ? token : data.token;
-      if (editToken) void claimSplit(id, editToken);
+      const claimed = editToken ? claimSplit(id, editToken) : null;
       rememberPeople(clean.people);
       if (settlesDirectly(clean))
         rememberPromptPays([...(clean.prepaid ?? []), ...(clean.paidBy ? [{ ...clean.paidBy, amount: 0 }] : [])]);
@@ -234,7 +255,15 @@ export function Wizard() {
       if (await Promise.race([copied, new Promise<boolean>((done) => setTimeout(() => done(false), 1500))])) markLinkCopied(id);
       // Straight to the bill's own page (it has Share and Copy link); the next split starts fresh.
       remove(DRAFT_KEY);
-      router.push(`/s/${id}`);
+      // In a trip: put it in, and go back there. If that fails, the bill's page (it can be added from the trip later).
+      const trip = !editing && state!.tripId;
+      const inTrip =
+        trip &&
+        (await claimed
+          ?.then(() => saveTrip(trip, { add: [id] }))
+          .then(() => true)
+          .catch(() => false));
+      router.push(inTrip ? `/t/${trip}` : `/s/${id}`);
       return; // stays "Saving…" until the page opens
     } catch (e) {
       noLink();
@@ -298,12 +327,23 @@ export function Wizard() {
         </div>
       )}
 
+      {!state.editingId && state.tripId && (
+        <div className="mb-4">
+          <Callout tone="info">
+            Goes into {getTrips().find((t) => t.id === state.tripId)?.title ?? "your trip"}.{" "}
+            <button type="button" className="font-bold underline" onClick={() => setState((s) => (s ? { ...s, tripId: undefined } : s))}>
+              Not this one
+            </button>
+          </Callout>
+        </div>
+      )}
+
       {/* A new draft (Discard & start over) starts its steps afresh, even on the same step. */}
       <div key={`${step}:${doc.createdAt}`}>
         {step === 0 && <ItemsStep doc={doc} setDoc={setDoc} calc={calc} editing={!!state.editingId} />}
         {step === 1 && <PeopleStep doc={doc} setDoc={setDoc} calc={calc} onPickFriends={() => setCrewOpen(true)} />}
-        {step === 2 && <ExtrasStep doc={doc} setDoc={setDoc} calc={calc} />}
-        {step === 3 && <ReviewStep doc={doc} setDoc={setDoc} calc={calc} goTo={go} />}
+        {step === 2 && <ExtrasStep doc={doc} setDoc={setDoc} calc={calc} pay={pay} />}
+        {step === 3 && <ReviewStep doc={pay.doc} setDoc={setDoc} calc={pay.calc} goTo={go} />}
       </div>
 
       {doc.items.length > 0 && (
@@ -342,7 +382,11 @@ export function Wizard() {
               <span className="block truncate text-[13px] text-ink-2">
                 {!canNext && nextHint ? <span className="text-warn">{nextHint}</span> : "Grand total"}
               </span>
-              <Money value={calc.total} currency={doc.currency} className="font-display text-[20px] font-black" />
+              <Money
+                value={step === LAST ? pay.calc.total : calc.total}
+                currency={step === LAST ? pay.doc.currency : doc.currency}
+                className="font-display text-[20px] font-black"
+              />
             </div>
             {step < LAST && (
               <button type="button" className="btn-primary h-11 shrink-0 px-5" disabled={!canNext} onClick={() => go(step + 1)}>

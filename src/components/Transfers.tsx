@@ -35,6 +35,9 @@ export function TransferRow({
   status?: ReactNode;
 }) {
   const name = (p: Pick<Person, "id" | "name">) => (you && p.id === ORGANISER_ID ? "You" : p.name);
+  const money = <Money value={amount} currency={currency} className="text-[17px] font-bold tracking-tight" />;
+  // With a tick and a button too, the amount goes under the names, so both can be read on a phone.
+  const under = !!leading && !!action;
   return (
     <li className={cx("flex min-h-[60px] items-center gap-2 py-2 pr-3", leading ? "pl-4" : "pl-5")}>
       {leading && <span className="-mx-2 flex shrink-0">{leading}</span>}
@@ -46,11 +49,17 @@ export function TransferRow({
           <Avatar person={to} size={28} />
           <span className="min-w-0 truncate font-semibold">{name(to)}</span>
         </span>
-        {status}
+        {under && (
+          <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 pl-0.5">
+            {money}
+            {status}
+          </span>
+        )}
+        {!under && status}
       </span>
       {/* The amount, then Pay, on one line (Pay under the amount on the narrowest phones). */}
       <span className="flex shrink-0 items-center gap-1.5 max-[359px]:flex-col max-[359px]:items-end">
-        <Money value={amount} currency={currency} className="text-[17px] font-bold tracking-tight" />
+        {!under && money}
         {action}
       </span>
     </li>

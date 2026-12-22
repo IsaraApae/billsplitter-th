@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { ORGANISER_ID, type PersonResult } from "@/lib/calc";
+import { wholeUnitName } from "@/lib/money";
 import type { Person, SplitMode } from "@/lib/types";
 import { Avatar, ICON, Money, cx } from "./ui";
 import { langOf } from "@/lib/lang";
@@ -17,6 +18,7 @@ export function PersonCard({
   badge,
   action,
   leftToPay,
+  original,
   defaultOpen = false,
 }: {
   person: PersonResult;
@@ -28,6 +30,8 @@ export function PersonCard({
   action?: ReactNode;
   /** after a part payment: what's still to pay, shown instead of the full amount */
   leftToPay?: number;
+  /** a bill in another currency: their share as on the bill */
+  original?: { value: number; currency: string };
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
@@ -148,6 +152,7 @@ export function PersonCard({
             ) : (
               <Row k="Total" v={<Money value={person.total} currency={currency} />} strong />
             )}
+            {original && <Row k={`In ${wholeUnitName(original.currency)}`} v={<Money value={original.value} currency={original.currency} />} />}
           </dl>
         </div>
       )}

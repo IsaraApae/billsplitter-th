@@ -94,6 +94,25 @@ export interface ReceiptTotals {
   total: number | null;
 }
 
+/** The rate that turns a bill in another currency into baht. */
+export interface Fx {
+  /** the currency the bill is in */
+  currency: string;
+  /** baht for one whole unit of it */
+  rate: number;
+  /** the newest rate, the average over some days, or typed in */
+  mode: "now" | "average" | "own";
+  /** the day of the rate (an average: its last day), YYYY-MM-DD */
+  date: string;
+  /** an average: its first day */
+  from?: string;
+  /** shared bills are in baht: the amounts as entered, in `currency` */
+  original?: Pick<
+    SplitDoc,
+    "items" | "discount" | "service" | "vat" | "receipt" | "receiptRounding" | "prepaid" | "forEveryone"
+  >;
+}
+
 export interface SplitDoc {
   v: 1;
   title: string;
@@ -101,6 +120,8 @@ export interface SplitDoc {
   /** Day of the meal, YYYY-MM-DD, when the user picked one; else createdAt's day. */
   date?: string;
   currency: string;
+  /** Another currency's rate to baht. Absent = the bill is (and is paid) in `currency`. */
+  fx?: Fx;
   mode: SplitMode;
   people: Person[];
   items: Item[];

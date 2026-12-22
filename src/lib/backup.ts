@@ -12,6 +12,7 @@ export const BACKUP_KEYS = [
   "bs:picks",
   "bs:iam",
   "bs:device",
+  "bs:trips",
 ] as const;
 export type BackupKey = (typeof BACKUP_KEYS)[number];
 export type BackupData = Partial<Record<BackupKey, unknown>>;
@@ -88,6 +89,7 @@ export function mergeBackup(current: BackupData, incoming: BackupData): BackupDa
     },
     "bs:iam": current["bs:iam"] ?? incoming["bs:iam"],
     // The old phone's id, so its bills stay findable (this phone re-sends its splits under it).
+    "bs:trips": union(current["bs:trips"], incoming["bs:trips"]),
     "bs:device": incoming["bs:device"] ?? current["bs:device"],
   };
 }
