@@ -9,12 +9,13 @@ import { getModelCooldowns, setModelCooldown } from "./redis";
 /**
  * Models tried in order, best first; all on the free tier, each with its own
  * quota, so when one is out of quota or overloaded the next one can still
- * answer. Gemini 4 Hydrogen (Nov 2026) is the newest free model; 3.7 Flash and
- * 3.5 Flash are retired (Google routes them to 3.8 and 3.6 Flash), so they're
- * not listed. 3.1 Flash-Lite shuts down in May 2027.
+ * answer. Gemini Helium (Dec 2026) is the newest free model and follows Gemini 4
+ * Hydrogen; 3.7 Flash and 3.5 Flash are retired (Google routes them to 3.8 and
+ * 3.6 Flash), so they're not listed. 3.1 Flash-Lite shuts down in May 2027.
  * Override with GEMINI_MODELS="model-a,model-b,…".
  */
 const DEFAULT_MODELS = [
+  "gemini-helium",
   "gemini-4-hydrogen",
   "gemini-3.8-flash",
   "gemini-3.6-flash",
@@ -60,9 +61,9 @@ export type ImageJsonResult =
 
 const log = (evt: string, entry: Record<string, unknown>) => console.info(JSON.stringify({ evt, ...entry }));
 
-/** Lowest thinking level each model accepts (Flash-Lite allows "minimal"; Gemini 4 and Flash start at "low"). */
+/** Lowest thinking level each model accepts (Flash-Lite and Helium allow "minimal"; Hydrogen and Flash start at "low"). */
 function lowestThinking(model: string): "minimal" | "low" {
-  return /flash-lite/.test(model) ? "minimal" : "low";
+  return /flash-lite|helium/.test(model) ? "minimal" : "low";
 }
 
 /** Google's error status and, for quota errors, which quota was hit. */
