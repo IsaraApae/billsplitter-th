@@ -68,3 +68,19 @@ Same receipt, 3 requests 8 s apart (a quick check, not the 10-request run above)
 | **3/3** | **3.7 s** (3.4–3.9 s) | 3.5-flash-lite ×3 |
 
 Every result: 10 items, ฿1,500 subtotal.
+
+## Before the change of 2026-12-23: waiting for busy models
+
+Nine live scans of five small made-up receipts (Thai, Japanese, Chinese, Hong Kong):
+
+| Success | Median | Range | Answered by |
+|---|---|---|---|
+| **9/9** | **8.0 s** | 1.7–13.1 s | 3.5-flash-lite ×4, 3.1-flash-lite ×5 |
+
+The big models took 3–6 s only to say "busy" (503), and 3.5 Flash-Lite took 2–13 s.
+3.1 Flash-Lite answered in 1.1–4.6 s with every item right, but was asked last, 4 s or more in.
+
+Changed: both Flash-Lites start with the best model (answers still have to add up), the next
+model joins after 2.5 s instead of 4 s, and up to four run at once. Opening the camera wakes
+the server. On the phone, a 12 MP photo is ready in about 300 ms instead of 600 ms (Chrome,
+CPU slowed 4×), and the JPEG is 24% smaller (quality 0.8 instead of 0.85).

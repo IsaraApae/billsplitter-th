@@ -4,6 +4,7 @@ import { extractJson, sanitizeScan, type ScanAttempt } from "@/lib/scanResult";
 import { readImageJson } from "@/lib/server/gemini";
 import { jsonError } from "@/lib/server/http";
 import { rateLimit } from "@/lib/server/ratelimit";
+import { getModelCooldowns } from "@/lib/server/redis";
 
 // Time budget: ~55 s across all Gemini calls; the function may run a little
 // longer than that to finish responding.
@@ -137,6 +138,12 @@ function log(entry: Record<string, unknown>) {
   console.info(JSON.stringify({ evt: "scan", ...entry }));
 }
 
+/** Called when the camera opens: starts this function and its Redis connection before the photo arrives. */
+export async function GET() {
+  await getModelCooldowns(["wake"]);
+  return new Response(null, { status: 204 });
+}
+
 export async function POST(req: Request) {
   const started = Date.now();
   const limited = await rateLimit(req, "scan");
@@ -168,7 +175,7 @@ export async function POST(req: Request) {
     mime: file.type,
     data,
     totalMs: TOTAL_MS - (Date.now() - started),
-    // Flash-Lite races the best model; its answer is taken only if the numbers add up.
+    // The Flash-Lites race the best model; an answer of theirs is taken only if the numbers add up.
     fastFirst: true,
     judge: judgeScan,
     accept: (text) => {

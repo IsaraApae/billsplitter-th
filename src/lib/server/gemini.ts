@@ -9,12 +9,13 @@ import { getModelCooldowns, setModelCooldown } from "./redis";
 /**
  * Models tried in order, best first; all on the free tier, each with its own
  * quota, so when one is out of quota or overloaded the next one can still
- * answer. Gemini 4 Hydrogen (Nov 2026) is the newest free model; 3.7 Flash and
- * 3.5 Flash are retired (Google routes them to 3.8 and 3.6 Flash), so they're
- * not listed. 3.1 Flash-Lite shuts down in May 2027.
+ * answer. Gemini Helium (Dec 2026) is the newest free model and follows Gemini 4
+ * Hydrogen; 3.7 Flash and 3.5 Flash are retired (Google routes them to 3.8 and
+ * 3.6 Flash), so they're not listed. 3.1 Flash-Lite shuts down in May 2027.
  * Override with GEMINI_MODELS="model-a,model-b,…".
  */
 const DEFAULT_MODELS = [
+  "gemini-helium",
   "gemini-4-hydrogen",
   "gemini-3.8-flash",
   "gemini-3.6-flash",
@@ -40,12 +41,12 @@ export interface ImageJsonRequest {
   /** ~15 s per call and ~55 s overall by default */
   attemptMs?: number;
   totalMs?: number;
-  /** models started straight away (default START_WITH) */
+  /** models started straight away (default 2, or 1 with fastFirst), not counting the ones fastFirst adds */
   startWith?: number;
-  /** start the fastest (Flash-Lite) model alongside the best one, instead of the second best */
+  /** also start the fast (Flash-Lite) models straight away */
   fastFirst?: boolean;
   /**
-   * Sanity check on the answer of the Flash-Lite model that fastFirst moved
+   * Sanity check on the answers of the Flash-Lite models that fastFirst moved
    * up (bigger models' answers are taken as they are). A rejected answer is
    * kept as a fallback while the other models answer.
    */
@@ -60,9 +61,9 @@ export type ImageJsonResult =
 
 const log = (evt: string, entry: Record<string, unknown>) => console.info(JSON.stringify({ evt, ...entry }));
 
-/** Lowest thinking level each model accepts (Flash-Lite allows "minimal"; Gemini 4 and Flash start at "low"). */
+/** Lowest thinking level each model accepts (Flash-Lite and Helium allow "minimal"; Hydrogen and Flash start at "low"). */
 function lowestThinking(model: string): "minimal" | "low" {
-  return /flash-lite/.test(model) ? "minimal" : "low";
+  return /flash-lite|helium/.test(model) ? "minimal" : "low";
 }
 
 /** Google's error status and, for quota errors, which quota was hit. */
@@ -176,19 +177,17 @@ async function callModel(
   }
 }
 
-/** Models asked straight away (the best ones), so one slow or busy model doesn't hold the scan up. */
-const START_WITH = 2;
-/** If none has answered by then, the next one starts too. */
-const HEDGE_MS = 4_000;
+/** If none has answered by then, the next one starts too. (A busy model can take 3-6 s just to say so.) */
+const HEDGE_MS = 2_500;
 /** Most models asked at the same time. */
-const MAX_PARALLEL = 3;
+const MAX_PARALLEL = 4;
 /** "Weak" answers (e.g. no items) that settle it: two models saw the same. */
 const WEAK_ENOUGH = 2;
 
 /**
  * Asks the model chain to read one image, racing for speed: the two best
- * models start together (or the best plus Flash-Lite, with fastFirst); when one fails (busy, out of quota, timed out)
- * the next starts at once, and if they're merely slow another starts after
+ * models start together (or the best plus both Flash-Lites, with fastFirst);
+ * when one fails (busy, out of quota, timed out) the next starts at once, and if they're merely slow another starts after
  * HEDGE_MS. The first good answer wins and the others are cancelled, except
  * that a fastFirst Flash-Lite answer failing `accept` only wins if no other
  * model answers. An unusable answer (see `judge`) or a refused photo counts
@@ -204,15 +203,13 @@ export async function readImageJson(req: ImageJsonRequest): Promise<ImageJsonRes
   const attempts: ScanAttempt[] = [];
 
   const cooling = await getModelCooldowns(CHAIN);
-  const order = [...CHAIN.filter((m) => !cooling.has(m)), ...CHAIN.filter((m) => cooling.has(m))];
-  // The Flash-Lite model moved up by fastFirst: its answers have to pass `accept`.
-  let quick: string | undefined;
-  if (req.fastFirst) {
-    // Flash-Lite usually answers in ~3 s, the bigger Flash models in 5–8 s.
-    const lite = order.findIndex((m, i) => i > 0 && !cooling.has(m) && /flash-lite/.test(m));
-    if (lite > 1) order.splice(1, 0, ...order.splice(lite, 1));
-    if (lite > 0) quick = order[1];
-  }
+  let order = [...CHAIN.filter((m) => !cooling.has(m)), ...CHAIN.filter((m) => cooling.has(m))];
+  // The Flash-Lite models moved up by fastFirst: their answers have to pass `accept`.
+  // They usually answer in 1–3 s, the bigger models in 5–8 s, but either Flash-Lite can
+  // be overloaded for a while, so both are asked.
+  const quick = req.fastFirst ? order.slice(1).filter((m) => !cooling.has(m) && /flash-lite/.test(m)) : [];
+  order = [order[0], ...quick, ...order.slice(1).filter((m) => !quick.includes(m))];
+  const startWith = (req.startWith ?? (req.fastFirst ? 1 : 2)) + quick.length;
   const stopAll = new AbortController();
 
   return new Promise<ImageJsonResult>((resolve) => {
@@ -253,7 +250,7 @@ export async function readImageJson(req: ImageJsonRequest): Promise<ImageJsonRes
           if (++weakAnswers >= WEAK_ENOUGH) return finish(fail());
         }
         if (verdict === "good" && r.text !== undefined) {
-          if (m !== quick || !req.accept || req.accept(r.text)) return finish({ ok: true, text: r.text, model: m, attempts });
+          if (!quick.includes(m) || !req.accept || req.accept(r.text)) return finish({ ok: true, text: r.text, model: m, attempts });
           log(req.evt, { model: m, note: "quick answer failed the check; waiting for a bigger model" });
           fallback = { text: r.text, model: m };
           if (running === 0) launch(); // nothing else is asking: start the next model
@@ -262,6 +259,6 @@ export async function readImageJson(req: ImageJsonRequest): Promise<ImageJsonRes
         launch(); // no use: ask the next model now
       });
     };
-    for (let i = 0; i < Math.min(req.startWith ?? START_WITH, MAX_PARALLEL); i++) launch();
+    for (let i = 0; i < Math.min(startWith, MAX_PARALLEL); i++) launch();
   });
 }

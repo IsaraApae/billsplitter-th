@@ -21,3 +21,8 @@ export function takePendingScan(): File | null {
 export function hasPendingScan(): boolean {
   return pending !== null;
 }
+
+/** Starts the scan server while the photo is being taken, so the scan doesn't wait for it. */
+export function wakeScanner(): void {
+  void fetch("/api/scan", { cache: "no-store" }).catch(() => {});
+}
