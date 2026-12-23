@@ -2,13 +2,11 @@
 
 import { readJpegInfo, swapsAxes } from "../jpeg";
 
-const WORK_MAX = 3000; // working resolution (well under iOS canvas limits)
-
 function canvas(w: number, h: number) {
   const c = document.createElement("canvas");
   c.width = w;
   c.height = h;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
+  const ctx = c.getContext("2d");
   if (!ctx) throw new Error("Your browser couldn't process the image.");
   return { c, ctx };
 }
@@ -47,9 +45,10 @@ function applyOrientation(ctx: CanvasRenderingContext2D, o: number, w: number, h
 /**
  * Decodes the photo upright. Modern browsers apply EXIF rotation themselves;
  * if one didn't (decoded size still equals the stored, unrotated size of a
- * sideways photo) we rotate manually.
+ * sideways photo) we rotate manually. Drawn straight at `maxSide`, so a phone
+ * never handles a bigger canvas than it needs.
  */
-export async function loadUpright(file: Blob): Promise<HTMLCanvasElement> {
+async function loadUpright(file: Blob, maxSide: number): Promise<HTMLCanvasElement> {
   let decoded;
   try {
     decoded = await decode(file);
@@ -64,11 +63,12 @@ export async function loadUpright(file: Blob): Promise<HTMLCanvasElement> {
       orientation = info.orientation;
     }
   }
-  const scale = Math.min(1, WORK_MAX / Math.max(decoded.w, decoded.h));
+  const scale = Math.min(1, maxSide / Math.max(decoded.w, decoded.h));
   const dw = Math.max(1, Math.round(decoded.w * scale));
   const dh = Math.max(1, Math.round(decoded.h * scale));
   const swap = swapsAxes(orientation);
   const { c, ctx } = canvas(swap ? dh : dw, swap ? dw : dh);
+  ctx.imageSmoothingQuality = "high";
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, c.width, c.height);
   applyOrientation(ctx, orientation, dw, dh);
@@ -77,27 +77,11 @@ export async function loadUpright(file: Blob): Promise<HTMLCanvasElement> {
   return c;
 }
 
-function scaled(src: HTMLCanvasElement, maxSide: number): HTMLCanvasElement {
-  const s = Math.min(1, maxSide / Math.max(src.width, src.height));
-  if (s === 1) return src;
-  const { c, ctx } = canvas(Math.round(src.width * s), Math.round(src.height * s));
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(src, 0, 0, c.width, c.height);
-  return c;
-}
-
-function toJpeg(c: HTMLCanvasElement, quality: number): Promise<Blob> {
-  return new Promise((resolve, reject) =>
-    c.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't compress the image."))), "image/jpeg", quality),
-  );
-}
-
-/** Upright JPEG for Gemini: long edge ~2048px, quality 0.85. */
-export async function uploadJpeg(upright: HTMLCanvasElement): Promise<Blob> {
-  return toJpeg(scaled(upright, 2048), 0.85);
-}
-
-/** Generic compress (e.g. the PromptPay QR image). */
+/** Upright JPEG, `maxSide` px at most on its long side. */
 export async function compressImage(file: Blob, maxSide = 1024, quality = 0.9): Promise<Blob> {
-  return toJpeg(scaled(await loadUpright(file), maxSide), quality);
+  const c = await loadUpright(file, maxSide);
+  const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/jpeg", quality));
+  c.width = c.height = 0; // free its memory now
+  if (!blob) throw new Error("Couldn't compress the image.");
+  return blob;
 }

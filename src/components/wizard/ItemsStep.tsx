@@ -4,9 +4,9 @@ import { AlertTriangle, Camera, ImageIcon, PencilLine, Plus, RotateCcw, ScanLine
 import { useEffect, useRef, useState } from "react";
 import type { CalcResult } from "@/lib/calc";
 import { lineTotal } from "@/lib/calc";
-import { loadUpright, uploadJpeg } from "@/lib/client/image";
+import { compressImage } from "@/lib/client/image";
 import { askConfirm } from "@/lib/client/confirm";
-import { SCAN_EVENT, takePendingScan } from "@/lib/client/pendingScan";
+import { SCAN_EVENT, takePendingScan, wakeScanner } from "@/lib/client/pendingScan";
 import { photoSrc, uploadReceiptPhoto } from "@/lib/client/photo";
 import { applyScan, billDay, totalMismatch, uid } from "@/lib/draft";
 import { setCurrency } from "@/lib/fx";
@@ -88,15 +88,18 @@ export function ItemsStep({
   const busy = scan.status === "preparing" || scan.status === "scanning";
   const currency = doc.currency;
 
+  const openPicker = (input: typeof cameraRef) => {
+    wakeScanner();
+    input.current?.click();
+  };
+
   async function handleFile(file: File | undefined) {
     if (!file) return;
     setError(null);
     setScan({ status: "preparing" });
     let upload: Blob;
     try {
-      const upright = await loadUpright(file); // EXIF rotation fixed here
-      upload = await uploadJpeg(upright); // ~2048px, JPEG 0.85
-      upright.width = upright.height = 0; // free the big canvas
+      upload = await compressImage(file, 2048, 0.8); // EXIF rotation fixed here
     } catch (e) {
       setScan({ status: "idle" });
       setError((e as Error).message);
@@ -192,10 +195,10 @@ export function ItemsStep({
       <div className="space-y-3.5">
         <h1 className="large-title">{editing ? "Edit split" : "New split"}</h1>
         <div className="grid grid-cols-2 gap-2.5">
-          <button type="button" className={cx(doc.items.length ? "btn-secondary" : "btn-primary", "h-[52px] gap-2 px-3 whitespace-nowrap")} disabled={busy} onClick={() => cameraRef.current?.click()}>
+          <button type="button" className={cx(doc.items.length ? "btn-secondary" : "btn-primary", "h-[52px] gap-2 px-3 whitespace-nowrap")} disabled={busy} onClick={() => openPicker(cameraRef)}>
             <Camera size={22} {...ICON} aria-hidden /> Scan receipt
           </button>
-          <button type="button" className="btn-secondary h-[52px] gap-2 px-3 whitespace-nowrap" disabled={busy} onClick={() => galleryRef.current?.click()}>
+          <button type="button" className="btn-secondary h-[52px] gap-2 px-3 whitespace-nowrap" disabled={busy} onClick={() => openPicker(galleryRef)}>
             <ImageIcon size={22} {...ICON} aria-hidden /> From photos
           </button>
           <input

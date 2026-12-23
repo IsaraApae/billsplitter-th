@@ -83,9 +83,9 @@ export async function readSlipForm(req: Request, field: string, maxRef = 100): P
 export type SlipReadResult = { ok: true; slip: SlipRead } | { ok: false; status: number; code: string; message: string };
 
 /**
- * Reads a slip picture with Gemini (three models race: slips are short and
- * often waited on). With `accept`, Flash-Lite joins the first three and its
- * answer is used straight away only if `accept` passes it.
+ * Reads a slip picture with Gemini (several models race: slips are short and
+ * often waited on). With `accept`, the Flash-Lites join in and an
+ * answer of theirs is used straight away only if `accept` passes it.
  */
 export async function readSlip(bytes: Buffer, mime: string, accept?: (slip: SlipRead) => boolean): Promise<SlipReadResult> {
   const r = await readImageJson({
@@ -97,7 +97,7 @@ export async function readSlip(bytes: Buffer, mime: string, accept?: (slip: Slip
     data: bytes.toString("base64"),
     totalMs: 45_000,
     attemptMs: 12_000,
-    startWith: 3,
+    startWith: accept ? 2 : 3,
     fastFirst: !!accept,
     accept:
       accept &&

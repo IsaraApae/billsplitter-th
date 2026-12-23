@@ -44,13 +44,31 @@ describe("readImageJson with fastFirst", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("starts Flash-Lite with the best model and takes its quicker answer", async () => {
+  it("doesn't wait for a slow Flash-Lite when the other one answers", async () => {
+    fakeGemini({
+      "gemini-helium": { ms: 300, text: "best" },
+      "gemini-3.5-flash-lite": { ms: 300, text: "lite" },
+      "gemini-3.1-flash-lite": { ms: 20, text: "older lite" },
+    });
+    expect(await readImageJson(req())).toMatchObject({ ok: true, text: "older lite", model: "gemini-3.1-flash-lite" });
+  });
+
+  it("checks both Flash-Lites' answers", async () => {
+    fakeGemini({
+      "gemini-helium": { ms: 80, text: "good" },
+      "gemini-3.5-flash-lite": { ms: 30, text: "bad" },
+      "gemini-3.1-flash-lite": { ms: 20, text: "bad" },
+    });
+    expect(await readImageJson(req((t) => t === "good"))).toMatchObject({ ok: true, text: "good", model: "gemini-helium" });
+  });
+
+  it("starts both Flash-Lites with the best model and takes the quickest answer", async () => {
     const started = fakeGemini({
       "gemini-helium": { ms: 200, text: "best" },
       "gemini-3.5-flash-lite": { ms: 20, text: "lite" },
     });
     const r = await readImageJson(req());
-    expect(started.slice(0, 2)).toEqual(["gemini-helium", "gemini-3.5-flash-lite"]);
+    expect(started.slice(0, 3)).toEqual(["gemini-helium", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]);
     expect(r).toMatchObject({ ok: true, text: "lite", model: "gemini-3.5-flash-lite" });
   });
 
@@ -58,10 +76,11 @@ describe("readImageJson with fastFirst", () => {
     const started = fakeGemini({
       "gemini-helium": { ms: 80, text: "good" },
       "gemini-3.5-flash-lite": { ms: 20, text: "bad" },
+      "gemini-3.1-flash-lite": { ms: 200, text: "bad" },
     });
     const r = await readImageJson(req((t) => t === "good"));
     expect(r).toMatchObject({ ok: true, text: "good", model: "gemini-helium" });
-    expect(started).toHaveLength(2); // no extra model started for the rejected answer
+    expect(started).toHaveLength(3); // no extra model started for the rejected answer
   });
 
   it("takes a bigger model's answer even when it fails the check (e.g. a part payment)", async () => {
@@ -80,7 +99,7 @@ describe("readImageJson with fastFirst", () => {
       "gemini-4-hydrogen": { ms: 40, text: "good" },
     });
     const r = await readImageJson(req((t) => t === "good"));
-    expect(started.slice(0, 3)).toEqual(["gemini-helium", "gemini-3.5-flash-lite", "gemini-4-hydrogen"]);
+    expect(started.slice(0, 4)).toEqual(["gemini-helium", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-4-hydrogen"]);
     expect(r).toMatchObject({ ok: true, text: "good", model: "gemini-4-hydrogen" });
   });
 

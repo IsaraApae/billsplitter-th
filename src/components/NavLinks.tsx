@@ -4,7 +4,7 @@ import { Camera, Clock3, House, UserRound, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { setPendingScan } from "@/lib/client/pendingScan";
+import { setPendingScan, wakeScanner } from "@/lib/client/pendingScan";
 import { catchUpPay } from "@/lib/client/rename";
 import { load } from "@/lib/client/storage";
 import { ICON, cx } from "./ui";
@@ -86,7 +86,10 @@ export function NavLinks() {
           type="button"
           aria-label="Scan receipt"
           className="press grid size-[62px] shrink-0 place-items-center rounded-[8px] bg-accent-fill text-accent-ink shadow-[var(--raised-shadow)]"
-          onClick={() => cameraRef.current?.click()}
+          onClick={() => {
+            wakeScanner();
+            cameraRef.current?.click();
+          }}
         >
           <Camera size={24} {...ICON} aria-hidden />
         </button>
