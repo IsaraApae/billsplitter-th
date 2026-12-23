@@ -83,6 +83,26 @@ describe("readImageJson with fastFirst", () => {
     expect(started).toHaveLength(3); // no extra model started for the rejected answer
   });
 
+  it("takes two quick answers that agree without waiting for the best model", async () => {
+    fakeGemini({
+      "gemini-helium": { ms: 300, text: "best" },
+      "gemini-3.5-flash-lite": { ms: 30, text: "part" },
+      "gemini-3.1-flash-lite": { ms: 20, text: "part" },
+    });
+    const r = await readImageJson({ ...req(() => false), agree: (a, b) => a === b });
+    expect(r).toMatchObject({ ok: true, text: "part", model: "gemini-3.5-flash-lite" });
+  });
+
+  it("waits for the best model when the quick answers differ", async () => {
+    fakeGemini({
+      "gemini-helium": { ms: 80, text: "best" },
+      "gemini-3.5-flash-lite": { ms: 30, text: "121" },
+      "gemini-3.1-flash-lite": { ms: 20, text: "127" },
+    });
+    const r = await readImageJson({ ...req(() => false), agree: (a, b) => a === b });
+    expect(r).toMatchObject({ ok: true, text: "best", model: "gemini-helium" });
+  });
+
   it("takes a bigger model's answer even when it fails the check (e.g. a part payment)", async () => {
     fakeGemini({
       "gemini-helium": { ms: 80, text: "part" },

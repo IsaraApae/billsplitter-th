@@ -51,6 +51,8 @@ export interface ImageJsonRequest {
    * kept as a fallback while the other models answer.
    */
   accept?: (text: string) => boolean;
+  /** Two rejected quick answers that say the same thing are taken without waiting for a bigger model. */
+  agree?: (a: string, b: string) => boolean;
   /** Any model's answer. "bad": unusable, ask the next model. "weak": usable, but worth a second opinion. */
   judge?: (text: string) => "good" | "weak" | "bad";
 }
@@ -190,7 +192,7 @@ const WEAK_ENOUGH = 2;
  * when one fails (busy, out of quota, timed out) the next starts at once, and if they're merely slow another starts after
  * HEDGE_MS. The first good answer wins and the others are cancelled, except
  * that a fastFirst Flash-Lite answer failing `accept` only wins if no other
- * model answers. An unusable answer (see `judge`) or a refused photo counts
+ * model answers or another Flash-Lite agrees with it (see `agree`). An unusable answer (see `judge`) or a refused photo counts
  * as that model failing, because another model often reads it fine. Models
  * that recently ran out of quota, timed out or were busy go last.
  */
@@ -219,6 +221,7 @@ export async function readImageJson(req: ImageJsonRequest): Promise<ImageJsonRes
     let hedge: ReturnType<typeof setTimeout> | undefined;
     let fallback: { text: string; model: string } | undefined;
     let weakAnswers = 0;
+    const rejected: string[] = [];
     const fail = (): ImageJsonResult =>
       fallback ? { ok: true, ...fallback, attempts } : { ok: false, reason: summariseFailure(attempts), attempts };
     const finish = (r: ImageJsonResult) => {
@@ -250,9 +253,13 @@ export async function readImageJson(req: ImageJsonRequest): Promise<ImageJsonRes
           if (++weakAnswers >= WEAK_ENOUGH) return finish(fail());
         }
         if (verdict === "good" && r.text !== undefined) {
-          if (!quick.includes(m) || !req.accept || req.accept(r.text)) return finish({ ok: true, text: r.text, model: m, attempts });
+          const text = r.text;
+          if (!quick.includes(m) || !req.accept || req.accept(text) || rejected.some((t) => req.agree?.(t, text))) {
+            return finish({ ok: true, text, model: m, attempts });
+          }
+          rejected.push(text);
           log(req.evt, { model: m, note: "quick answer failed the check; waiting for a bigger model" });
-          fallback = { text: r.text, model: m };
+          fallback = { text, model: m };
           if (running === 0) launch(); // nothing else is asking: start the next model
           return;
         }

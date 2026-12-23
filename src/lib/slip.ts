@@ -109,3 +109,12 @@ export function slipMatches(slip: SlipRead, check: SlipCheck, owed: number): boo
   const v = checkSlip(slip, check);
   return v.ok && v.amount === owed;
 }
+
+/**
+ * Two quick reads of one slip that both pass checkSlip and agree on everything that counts.
+ * Good enough for any other amount (฿121 sent for ฿120.75, a part payment).
+ */
+export function slipsAgree(a: SlipRead, b: SlipRead, check: SlipCheck): boolean {
+  const [x, y] = [checkSlip(a, check), checkSlip(b, check)];
+  return x.ok && y.ok && x.amount === y.amount && x.reference === y.reference && x.receiver === y.receiver && a.date === b.date && a.time === b.time;
+}

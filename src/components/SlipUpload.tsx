@@ -3,6 +3,7 @@
 import { ImageUp, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { compressImage } from "@/lib/client/image";
+import { wakeScanner } from "@/lib/client/pendingScan";
 import { formatMoney } from "@/lib/money";
 import { Callout, ICON } from "./ui";
 
@@ -212,7 +213,7 @@ export function SlipUpload<T extends SlipResult>({
         </div>
       ) : (
         !done && (
-          <button type="button" className={failed ? "btn-primary h-12 w-full" : "btn-secondary h-12 w-full"} disabled={busy} onClick={() => fileRef.current?.click()}>
+          <button type="button" className={failed ? "btn-primary h-12 w-full" : "btn-secondary h-12 w-full"} disabled={busy} onClick={() => { wakeScanner(); fileRef.current?.click(); }}>
             <ImageUp size={20} {...ICON} aria-hidden /> {failed ? "Try another slip" : msgs.length ? "Upload another slip" : "Upload slip"}
           </button>
         )

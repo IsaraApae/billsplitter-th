@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkSlip, fitsShare, receiverCheck, sanitizeSlip, slipMatches, slipMoment, type SlipRead } from "./slip";
+import { checkSlip, fitsShare, receiverCheck, sanitizeSlip, slipMatches, slipMoment, slipsAgree, type SlipRead } from "./slip";
 
 const now = new Date(2026, 9, 6, 20);
 const slip = (over: Partial<SlipRead> = {}): SlipRead => ({
@@ -58,6 +58,19 @@ describe("slipMatches (trusting a quick read)", () => {
     expect(slipMatches(slip({ isSlip: false }), opts, 22000)).toBe(false);
     expect(slipMatches(slip({ date: "2026-10-01" }), opts, 22000)).toBe(false); // before the bill
     expect(slipMatches(slip({ reference: null }), opts, 22000)).toBe(false);
+  });
+});
+
+describe("slipsAgree (two quick reads, any amount)", () => {
+  it("passes the same slip read twice, however the reference is spaced", () =>
+    expect(slipsAgree(slip({ amount: 221 }), slip({ amount: 221, reference: "0162 7912-3456789abc" }), opts)).toBe(true));
+  it("waits when the reads differ on anything that counts", () => {
+    for (const over of [{ amount: 227 }, { reference: "016279123456780ABC" }, { date: "2026-10-07" }, { time: "19:46" }])
+      expect(slipsAgree(slip(), slip(over), opts)).toBe(false);
+  });
+  it("waits when they agree on a slip that fails the usual checks", () => {
+    for (const over of [{ isSlip: false }, { date: "2026-10-01" }, { reference: null }])
+      expect(slipsAgree(slip(over), slip(over), opts)).toBe(false);
   });
 });
 
