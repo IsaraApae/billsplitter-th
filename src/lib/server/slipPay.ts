@@ -1,7 +1,7 @@
 import "server-only";
 import { calculate, ORGANISER_ID, type CalcResult } from "../calc";
 import { findTransfer, payerPromptPay, settlesDirectly } from "../settle";
-import { slipMatches, slipMoment, type SlipCheck, type SlipRead } from "../slip";
+import { slipMoment, type SlipCheck, type SlipRead } from "../slip";
 import type { SplitDoc } from "../types";
 import { deleteImages, storeReceiptImage } from "./qrStore";
 import type { SlipRecord } from "./redis";
@@ -51,8 +51,8 @@ export async function slipRecord(
  * Reads the slip and, at the same time, saves its picture (so the organiser
  * can look at it later) — the two together take about as long as the read.
  * `discard` removes the picture again when the slip isn't used.
- * `expect` (the route's checkSlip options and what's still owed) lets a quick
- * Flash-Lite read through when it passes those checks and shows exactly that amount.
+ * `expect` (the route's checkSlip options and what's still owed) lets quick
+ * Flash-Lite reads through when they pass those checks and show exactly that amount, or agree.
  */
 export async function readAndKeep(
   form: Extract<SlipForm, { ok: true }>,
@@ -63,7 +63,7 @@ export async function readAndKeep(
     void photo.then(async (url) => {
       if (url) await deleteImages([url]).catch(() => {});
     });
-  const r = await readSlip(form.bytes, form.mime, expect && ((slip) => slipMatches(slip, expect.check, expect.owed)));
+  const r = await readSlip(form.bytes, form.mime, expect);
   if (!r.ok) {
     discard();
     return { ...r, discard };

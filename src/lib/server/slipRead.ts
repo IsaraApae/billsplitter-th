@@ -2,7 +2,7 @@ import "server-only";
 import { sniffImageType } from "../imageType";
 import { extractJson, receiptDate } from "../scanResult";
 import { clockTime } from "../receiptMoment";
-import { sanitizeSlip, slipMoment, type SlipRead } from "../slip";
+import { sanitizeSlip, slipMatches, slipMoment, slipsAgree, type SlipCheck, type SlipRead } from "../slip";
 import { readImageJson } from "./gemini";
 import { readQrImage } from "./qrStore";
 
@@ -84,10 +84,11 @@ export type SlipReadResult = { ok: true; slip: SlipRead } | { ok: false; status:
 
 /**
  * Reads a slip picture with Gemini (several models race: slips are short and
- * often waited on). With `accept`, the Flash-Lites join in and an
- * answer of theirs is used straight away only if `accept` passes it.
+ * often waited on). With `expect`, the Flash-Lites join in; an answer
+ * of theirs is used straight away only if it shows exactly the amount owed, or if both agree.
  */
-export async function readSlip(bytes: Buffer, mime: string, accept?: (slip: SlipRead) => boolean): Promise<SlipReadResult> {
+export async function readSlip(bytes: Buffer, mime: string, expect?: { check: SlipCheck; owed: number }): Promise<SlipReadResult> {
+  const read = (text: string) => sanitizeSlip(extractJson(text));
   const r = await readImageJson({
     evt: "slip",
     prompt: PROMPT,
@@ -97,13 +98,22 @@ export async function readSlip(bytes: Buffer, mime: string, accept?: (slip: Slip
     data: bytes.toString("base64"),
     totalMs: 45_000,
     attemptMs: 12_000,
-    startWith: accept ? 2 : 3,
-    fastFirst: !!accept,
+    startWith: expect ? 2 : 3,
+    fastFirst: !!expect,
     accept:
-      accept &&
+      expect &&
       ((text) => {
         try {
-          return accept(sanitizeSlip(extractJson(text)));
+          return slipMatches(read(text), expect.check, expect.owed);
+        } catch {
+          return false;
+        }
+      }),
+    agree:
+      expect &&
+      ((a, b) => {
+        try {
+          return slipsAgree(read(a), read(b), expect.check);
         } catch {
           return false;
         }
