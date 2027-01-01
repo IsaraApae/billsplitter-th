@@ -81,7 +81,7 @@ export function SharedView({
   const [slipped, setSlipped] = useState<Set<string>>(() => new Set(initialSlipped));
   // Person whose payment the organiser is recording.
   const [askFor, setAskFor] = useState<string | null>(null);
-  // Slips friends uploaded (organiser only: they show bank names).
+  // Slips friends uploaded, for everyone with the link.
   const [slips, setSlips] = useState<Record<string, SlipInfo[]>>({});
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
@@ -209,16 +209,15 @@ export function SharedView({
   const [slipsVersion, setSlipsVersion] = useState(0);
   const loadSlips = useCallback(() => setSlipsVersion((v) => v + 1), []);
   useEffect(() => {
-    if (!editToken) return;
     let cancelled = false;
-    fetch(`/api/splits/${id}/slips`, { cache: "no-store", headers: { "x-edit-token": editToken } })
+    fetch(`/api/splits/${id}/slips`, { cache: "no-store" })
       .then((r) => (r.ok ? (r.json() as Promise<{ slips: Record<string, SlipInfo[]> }>) : null))
       .then((d) => !cancelled && d && setSlips(d.slips))
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [id, editToken, slipsVersion]);
+  }, [id, slipsVersion]);
 
   const slipsSeen = useRef({ payments: "", at: 0 });
   const refresh = useCallback(async () => {
@@ -482,7 +481,7 @@ export function SharedView({
                     status={
                       <span className={cx("flex flex-wrap items-center pl-0.5 text-[13px] font-semibold whitespace-nowrap", status === "none" ? "text-warn" : "text-accent")}>
                         {status === "full" ? "Paid" : status === "part" ? "Part paid · left to pay" : "Unpaid"}
-                        {canEdit && slips[t.key]?.length ? <SlipTag /> : null}
+                        {slips[t.key]?.length ? <SlipTag /> : null}
                       </span>
                     }
                     action={
@@ -615,7 +614,7 @@ export function SharedView({
                       ) : (
                         "Unpaid"
                       )}
-                      {canEdit && slips[p.personId]?.length ? <SlipTag /> : null}
+                      {slips[p.personId]?.length ? <SlipTag /> : null}
                     </span>
                   }
                   action={
@@ -662,7 +661,7 @@ export function SharedView({
         </Section>
       )}
 
-      {canEdit && <SlipsUploaded rows={slipRows(slips, doc)} currency={doc.currency} />}
+      <SlipsUploaded rows={slipRows(slips, doc)} currency={doc.currency} />
 
       <Section title="Bill">
         {doc.photo && !photoBroken && (

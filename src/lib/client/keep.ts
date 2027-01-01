@@ -1,7 +1,7 @@
 "use client";
 
 import { BACKUP_KEYS, makeBackup, mergeBackup, parseBackup, type BackupData } from "../backup";
-import { getDeviceKey, getEditToken, getHistory, load, save, setEditToken } from "./storage";
+import { getDeviceKey, getEditToken, getHistory, getSeen, load, save, setEditToken } from "./storage";
 
 /** What was last saved: erased along with everything else, so without it this browser first asks for its copy. */
 const KEPT = "bs:kept";
@@ -65,16 +65,17 @@ export async function keepSafe(): Promise<void> {
       const r = await fetch("/api/keep", { cache: "no-store" });
       if (!r.ok) return; // (offline, or the server's busy: asked again later)
       const copy = r.status === 204 ? null : parseBackup(await r.text());
-      const had = getHistory().length;
+      const count = () => getHistory().length + getSeen().length;
+      const had = count();
       if (copy) restoreAll(copy.data);
       kept = { sum: "", at: 0 };
       save(KEPT, kept);
       // Every page reads these on load.
-      if (getHistory().length > had) return window.location.reload();
+      if (count() > had) return window.location.reload();
     }
     if (await rightsBack()) return window.location.reload();
-    // Only for someone with splits of their own (or who had some): friends opening a bill have nothing to lose.
-    if (getHistory().length === 0 && !kept.sum) return;
+    // Only for someone with bills, their own or friends' (or who had some).
+    if (getHistory().length === 0 && getSeen().length === 0 && !kept.sum) return;
     const data = readAll();
     const sum = sumOf(JSON.stringify(data));
     if (sum === kept.sum && Date.now() - kept.at < AGAIN_MS) return;

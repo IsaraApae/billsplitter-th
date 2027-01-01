@@ -290,15 +290,7 @@ export function WhatIOwe() {
 
   return (
     <div className="space-y-6">
-      {name && (
-        <p className="-mt-2 flex items-center gap-2 px-1 text-[15px] text-ink-2">
-          <Avatar person={people.find((p) => p.name === name) ?? { name }} size={26} /> You&apos;re{" "}
-          <b className="text-ink">{name}</b> in these bills ·
-          <button type="button" className="font-semibold text-accent" onClick={() => setChoosing(true)}>
-            Change
-          </button>
-        </p>
-      )}
+      <SharedBills bills={bills} />
 
       {failed > 0 && (
         <Callout tone="warn">
@@ -352,8 +344,6 @@ export function WhatIOwe() {
         }}
       />
 
-      {count === 0 && <SharedBills bills={bills} />}
-
       {groups.map((g) => (
         <Section
           key={`${g.to.name}|${g.currency}`}
@@ -396,6 +386,16 @@ export function WhatIOwe() {
         Every bill these friends made with you in it, also ones they didn&apos;t send you. Tap Pay to pay someone everything at
         once, or a bill to pay just that one.
       </p>
+
+      {name && (
+        <p className="flex items-center gap-2 px-1 text-[15px] text-ink-2">
+          <Avatar person={people.find((p) => p.name === name) ?? { name }} size={26} /> You&apos;re{" "}
+          <b className="text-ink">{name}</b> in these bills ·
+          <button type="button" className="font-semibold text-accent" onClick={() => setChoosing(true)}>
+            Change
+          </button>
+        </p>
+      )}
 
       <PayGroupSheet
         group={groups.find((g) => `${g.to.name}|${g.currency}` === paying) ?? null}
