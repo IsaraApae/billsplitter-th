@@ -9,6 +9,7 @@ import { langOf } from "@/lib/lang";
 import { isHiddenPerson } from "@/lib/owed";
 import { fromField, nowField, toField, when } from "@/lib/thaiTime";
 import type { Person } from "@/lib/types";
+import { DateTimeField } from "./DateField";
 import { Avatar, Callout, ICON, Sheet, Toggle, cx } from "./ui";
 
 type Person5 = Pick<Person, "name" | "emoji" | "color"> & { key: string };
@@ -241,13 +242,11 @@ export function FastestHide({ id }: { id: string }) {
                     {!off && !b.expired && (
                       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
                         <span aria-hidden>Counts from</span>
-                        <input
-                          type="datetime-local"
-                          className="input min-h-9 w-auto px-2 text-[15px]"
-                          aria-label={`${b.title} counts from (Thailand time)`}
+                        <DateTimeField
+                          label={`${b.title} counts from`}
                           max={latest}
                           value={toField(starts[b.id] ? Date.parse(starts[b.id]) : b.from)}
-                          onChange={(e) => setStart(b, e.target.value)}
+                          onChange={(v) => setStart(b, v)}
                         />
                         {starts[b.id] ? (
                           <button type="button" className="font-semibold text-accent" aria-label={`Reset ${b.title}`} onClick={() => setStart(b, toField(b.from))}>
