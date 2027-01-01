@@ -8,7 +8,7 @@ import type { SlipInfo } from "./Payments";
 import { Avatar, ICON, Money, Section } from "./ui";
 import { langOf } from "@/lib/lang";
 
-/** " · Slip" after a person's status: they uploaded a slip (organiser only). */
+/** " · Slip" after a person's status: they uploaded a slip. */
 export function SlipTag() {
   return (
     <span className="ml-1 inline-flex items-center gap-0.5 rounded-[var(--r)] bg-accent-soft px-1.5 align-middle text-[12px] font-semibold whitespace-nowrap text-accent-strong">
@@ -37,7 +37,7 @@ export function slipRows(slips: Record<string, SlipInfo[]>, doc: SplitDoc): Slip
 /**
  * Every slip uploaded, newest first, each with who sent it (their avatar and
  * name), and the name printed on the slip,
- * so they're easy to tell apart. Organiser only: slips show bank names.
+ * so they're easy to tell apart. Everyone with the bill's link sees them.
  */
 export function SlipsUploaded({ rows: unsorted, currency }: { rows: SlipRow[]; currency: string }) {
   const rows = [...unsorted].sort((a, b) => (b.s.at ?? "").localeCompare(a.s.at ?? ""));
@@ -79,7 +79,7 @@ export function SlipsUploaded({ rows: unsorted, currency }: { rows: SlipRow[]; c
           </li>
         ))}
       </ul>
-      <p className="px-5 text-[13px] text-ink-2">Tap a slip to see the picture. Only you see these.</p>
+      <p className="px-5 text-[13px] text-ink-2">Tap a slip to see the picture. Everyone with this bill&apos;s link sees these.</p>
     </Section>
   );
 }

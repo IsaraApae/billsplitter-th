@@ -161,6 +161,7 @@ export function SlipUpload<T extends SlipResult>({
 
   return (
     <div className="card space-y-3 p-5">
+      <p className="text-[13px] text-ink-2">Everyone with the bill&apos;s link can see your slip.</p>
       {/* Always there, so screen readers hear each stage once (not every percent). */}
       <p className="sr-only" aria-live="polite">
         {progress ? `${progress.of ? `${progress.of}: ` : ""}${STAGE_TEXT[progress.stage]}` : ""}
