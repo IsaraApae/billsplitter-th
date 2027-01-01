@@ -9,8 +9,7 @@ export const BACKUP_KEYS = [
   "bs:tokens",
   "bs:lastCrew",
   "bs:seen",
-  "bs:picks",
-  "bs:iam",
+  "bs:me",
   "bs:device",
   "bs:trips",
 ] as const;
@@ -83,11 +82,7 @@ export function mergeBackup(current: BackupData, incoming: BackupData): BackupDa
     },
     "bs:lastCrew": current["bs:lastCrew"] ?? incoming["bs:lastCrew"],
     "bs:seen": union(current["bs:seen"], incoming["bs:seen"]),
-    "bs:picks": {
-      ...(isObject(incoming["bs:picks"]) ? incoming["bs:picks"] : {}),
-      ...(isObject(current["bs:picks"]) ? current["bs:picks"] : {}),
-    },
-    "bs:iam": current["bs:iam"] ?? incoming["bs:iam"],
+    "bs:me": current["bs:me"] ?? incoming["bs:me"],
     // The old phone's id, so its bills stay findable (this phone re-sends its splits under it).
     "bs:trips": union(current["bs:trips"], incoming["bs:trips"]),
     "bs:device": incoming["bs:device"] ?? current["bs:device"],

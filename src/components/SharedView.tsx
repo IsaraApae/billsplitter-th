@@ -8,7 +8,7 @@ import { calculate, wholeUnit } from "@/lib/calc";
 import { useBrowserValue } from "@/lib/client/hooks";
 import { photoSrc } from "@/lib/client/photo";
 import { linkJustCopied } from "@/lib/client/clipboard";
-import { getEditToken, getHistory, historyFromDoc, madeHere, patchHistory, rememberMe, rememberSeen } from "@/lib/client/storage";
+import { getEditToken, getHistory, historyFromDoc, madeHere, patchHistory, rememberSeen } from "@/lib/client/storage";
 import { billDate } from "@/lib/draft";
 import { ME_ID, organiserFirstByName } from "@/lib/friends";
 import { originalCalc, rateLine, rateSource } from "@/lib/fx";
@@ -18,7 +18,6 @@ import { accountNumber, formatPromptPayId } from "@/lib/promptpay";
 import {
   keyStatus,
   paidAtRestaurant,
-  parseTransferKey,
   paymentSummary,
   billPayer,
   settlesDirectly,
@@ -188,12 +187,6 @@ export function SharedView({
     if (!madeHere(id)) rememberSeen(id, "split");
   }, [id]);
   usePrefetchQr(qr?.mode === "generate" || direct);
-  /** A friend picked themselves (to pay or upload a slip): a person id or a transfer key. */
-  const pickMe = (ref: string) => {
-    if (getEditToken(id)) return;
-    const personId = parseTransferKey(ref)?.from ?? ref;
-    rememberMe(id, personId, doc.people.find((p) => p.id === personId)?.name);
-  };
 
   // Keep the history entry's progress fresh if this split is in our history.
   useEffect(() => {
@@ -413,7 +406,6 @@ export function SharedView({
         endpoint={`/api/splits/${id}/slip`}
         field="personId"
         currency={doc.currency}
-        onPick={pickMe}
         onAccepted={(r) => {
           setPaid(new Set(r.paid));
           setPartial(r.partial ?? {});
@@ -487,7 +479,6 @@ export function SharedView({
                     action={
                       status !== "full" ? (
                         <button type="button" className="chip-accent min-h-9 px-3" onClick={() => {
-                            pickMe(t.key);
                             setPayFor(t.key);
                           }}
                         >
@@ -620,7 +611,6 @@ export function SharedView({
                   action={
                     !isPaid && p.payable > 0 && p.personId !== ME_ID ? (
                       <button type="button" className="chip-accent min-h-9 px-3" onClick={() => {
-                          pickMe(p.personId);
                           setPayFor(p.personId);
                         }}
                       >

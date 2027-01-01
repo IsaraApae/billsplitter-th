@@ -29,7 +29,6 @@ export function SlipCard<T extends SlipResult>({
   field,
   currency,
   onAccepted,
-  onPick,
   onClose,
   pickTitle = "Who are you?",
 }: {
@@ -42,8 +41,6 @@ export function SlipCard<T extends SlipResult>({
   onClose?: () => void;
   /** the question when there's more than one choice */
   pickTitle?: string;
-  /** who they said they are (to remember it on this phone) */
-  onPick?: (ref: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   // Held from the moment they pick: once their slip ticks them, the page drops them from
@@ -69,7 +66,6 @@ export function SlipCard<T extends SlipResult>({
             setOpen(true);
             if (choices.length === 1) {
               setChosen(choices[0]);
-              onPick?.(choices[0].ref);
             }
           }}
         >
@@ -108,7 +104,6 @@ export function SlipCard<T extends SlipResult>({
               <li key={c.ref}>
                 <button type="button" className="flex min-h-[60px] w-full items-center gap-3 px-5 py-2 text-left" onClick={() => {
                     setChosen(c);
-                    onPick?.(c.ref);
                   }}
                 >
                   <Avatar person={c.person} size={36} />
