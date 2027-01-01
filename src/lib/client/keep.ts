@@ -1,7 +1,7 @@
 "use client";
 
 import { BACKUP_KEYS, makeBackup, mergeBackup, parseBackup, type BackupData } from "../backup";
-import { getHistory, load, save } from "./storage";
+import { getDeviceKey, getEditToken, getHistory, load, save, setEditToken } from "./storage";
 
 /** What was last saved: erased along with everything else, so without it this browser first asks for its copy. */
 const KEPT = "bs:kept";
@@ -31,6 +31,25 @@ function sumOf(s: string): string {
   return `${s.length}.${h.toString(36)}`;
 }
 
+const ASKED = "bs:rights";
+
+/**
+ * Edit rights for History's bills that lack them (the browser erased them): with them come ticking, editing and the slips
+ * friends uploaded. Asked at most twice a day; says whether any came back.
+ */
+async function rightsBack(): Promise<boolean> {
+  const ids = getHistory().map((h) => h.id).filter((id) => !getEditToken(id));
+  const asked = load<{ n: number; at: number; owner: string } | null>(ASKED, null);
+  const owner = getDeviceKey();
+  if (ids.length === 0 || (asked && asked.n === ids.length && asked.owner === owner.slice(0, 6) && Date.now() - asked.at < 12 * 3_600_000)) return false;
+  const r = await fetch("/api/organiser/rights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ owner, splits: ids }) });
+  if (!r.ok) return false;
+  const { tokens } = (await r.json()) as { tokens: Record<string, string> };
+  for (const [id, t] of Object.entries(tokens)) setEditToken(id, t);
+  save(ASKED, { n: ids.length - Object.keys(tokens).length, at: Date.now(), owner: owner.slice(0, 6) });
+  return Object.keys(tokens).length > 0;
+}
+
 let busy = false;
 
 /**
@@ -53,6 +72,7 @@ export async function keepSafe(): Promise<void> {
       // Every page reads these on load.
       if (getHistory().length > had) return window.location.reload();
     }
+    if (await rightsBack()) return window.location.reload();
     // Only for someone with splits of their own (or who had some): friends opening a bill have nothing to lose.
     if (getHistory().length === 0 && !kept.sum) return;
     const data = readAll();

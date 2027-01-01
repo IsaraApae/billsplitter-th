@@ -2,7 +2,7 @@ import "server-only";
 import { Redis } from "@upstash/redis";
 import type { RedisClientType } from "redis";
 import { after } from "next/server";
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { billDay } from "../draft";
 import { oweLines, type PayLine } from "../owed";
 import { paymentKeys } from "../settle";
@@ -238,10 +238,29 @@ function tokenMatches(token: string, editHash: string): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/**
+ * A bill's second edit token, for the phone that made it: worked out from that phone's private id, so it can be given again
+ * when the browser erased the first one. Nothing extra is stored.
+ */
+const makerToken = (owner: string, id: string) => createHmac("sha256", owner).update(`edit:${id}`).digest("base64url");
+
+/** Whether this token may edit the bill: the one given when it was made, or its maker's. */
+async function mayEdit(id: string, s: StoredSplit, token: string): Promise<boolean> {
+  if (tokenMatches(token, s.editHash)) return true;
+  const owner = await db().get<string>(splitOwnerKey(id));
+  return !!owner && tokenMatches(token, hash(makerToken(owner, id)));
+}
+
+/** Edit tokens for the bills among `ids` that this phone made (it proved that with each one's first token, see claimSplits). */
+export async function makerTokens(owner: string, ids: string[]): Promise<Record<string, string>> {
+  const owners = await Promise.all(ids.map((id) => db().get<string>(splitOwnerKey(id))));
+  return Object.fromEntries(ids.filter((_, i) => owners[i] === owner).map((id) => [id, makerToken(owner, id)]));
+}
+
 export async function updateSplit(id: string, token: string, doc: SplitDoc): Promise<UpdateResult> {
   const s = await db().get<StoredSplit>(docKey(id));
   if (!s) return "not_found";
-  if (!tokenMatches(token, s.editHash)) return "forbidden";
+  if (!(await mayEdit(id, s, token))) return "forbidden";
   // Keep the original creation date and share time.
   const next: StoredSplit = {
     doc: { ...doc, createdAt: s.doc.createdAt },
@@ -386,7 +405,7 @@ export async function setPayment(
 ): Promise<PaidState | "not_found" | "forbidden"> {
   const s = await db().get<StoredSplit>(docKey(id));
   if (!s || !paymentKeys(s.doc).has(personId)) return "not_found";
-  if (!(token && tokenMatches(token, s.editHash))) return "forbidden";
+  if (!(token && (await mayEdit(id, s, token)))) return "forbidden";
   await writePayment(id, s.doc, personId, payment);
   return getPaidState(id, s.doc);
 }
@@ -462,7 +481,7 @@ export async function slipRefs(id: string): Promise<string[]> {
 /** True if `token` is this split's edit token. */
 export async function canEditSplit(id: string, token: string | null): Promise<boolean> {
   const s = await db().get<StoredSplit>(docKey(id));
-  return !!(s && token && tokenMatches(token, s.editHash));
+  return !!(s && token && (await mayEdit(id, s, token)));
 }
 
 /**
@@ -571,7 +590,7 @@ export async function claimSplits(owner: string, splits: { id: string; token: st
   let n = 0;
   for (const { id, token } of splits) {
     const s = await db().get<StoredSplit>(docKey(id));
-    if (!s || !tokenMatches(token, s.editHash)) continue;
+    if (!s || !(await mayEdit(id, s, token))) continue;
     await Promise.all([db().set(splitOwnerKey(id), owner, { ex: TTL_SECONDS }), db().hset(organiserKey(owner), id, "1")]);
     n++;
   }
