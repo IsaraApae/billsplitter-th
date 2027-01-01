@@ -8,7 +8,7 @@ import { calculate, wholeUnit } from "@/lib/calc";
 import { useBrowserValue } from "@/lib/client/hooks";
 import { photoSrc } from "@/lib/client/photo";
 import { linkJustCopied } from "@/lib/client/clipboard";
-import { getEditToken, getHistory, historyFromDoc, patchHistory, rememberMe, rememberSeen } from "@/lib/client/storage";
+import { getEditToken, getHistory, historyFromDoc, madeHere, patchHistory, rememberMe, rememberSeen } from "@/lib/client/storage";
 import { billDate } from "@/lib/draft";
 import { ME_ID, organiserFirstByName } from "@/lib/friends";
 import { originalCalc, rateLine, rateSource } from "@/lib/fx";
@@ -185,7 +185,7 @@ export function SharedView({
 
   // A friend opening this bill: remember it for "What I owe" on this phone.
   useEffect(() => {
-    if (!getEditToken(id)) rememberSeen(id, "split");
+    if (!madeHere(id)) rememberSeen(id, "split");
   }, [id]);
   usePrefetchQr(qr?.mode === "generate" || direct);
   /** A friend picked themselves (to pay or upload a slip): a person id or a transfer key. */

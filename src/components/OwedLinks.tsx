@@ -3,7 +3,7 @@
 import { BanknoteArrowUp, ChevronRight, HandCoins } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { getHistory, getSeen, HISTORY_EVENT } from "@/lib/client/storage";
+import { getHistory, getSeen, HISTORY_EVENT, madeHere } from "@/lib/client/storage";
 import { owedToYou } from "@/lib/owed";
 import { FastestLink } from "./FastestLink";
 import { ICON, Money } from "./ui";
@@ -25,7 +25,7 @@ export function OwedLinks() {
     window.addEventListener(HISTORY_EVENT, update);
     return () => window.removeEventListener(HISTORY_EVENT, update);
   }, []);
-  const [seen] = useState(() => getSeen().length);
+  const [seen] = useState(() => getSeen().filter((s) => !madeHere(s.id)).length);
   const [made] = useState(() => getHistory().length > 0);
   return (
     <ul className="card rows overflow-hidden">
