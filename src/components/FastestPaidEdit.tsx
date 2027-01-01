@@ -7,6 +7,7 @@ import { useBrowserValue } from "@/lib/client/hooks";
 import { getDeviceKey, load } from "@/lib/client/storage";
 import { duration, type PaidSource } from "@/lib/owed";
 import { fromField, nowField, toField, when } from "@/lib/thaiTime";
+import { DateTimeField } from "./DateField";
 import { Callout, ICON, Sheet } from "./ui";
 
 const FROM_TEXT: Record<Exclude<PaidSource, "organiser">, string> = {
@@ -121,17 +122,10 @@ export function FastestPaidEdit({
       >
         <div className="space-y-4">
           <div className="card space-y-3 p-5">
-            <label className="block space-y-1.5">
-              <span className="label">Paid at (Thailand time)</span>
-              <input
-                type="datetime-local"
-                className="input"
-                min={toField(earliest)}
-                max={latest}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-              />
-            </label>
+            <div className="space-y-1.5">
+              <p className="label">Paid at (Thailand time)</p>
+              {value && <DateTimeField label="Paid at" value={value} min={toField(earliest)} max={latest} onChange={setValue} />}
+            </div>
             <p className="text-[15px] text-ink-2" aria-live="polite">
               {Number.isFinite(t) ? (
                 <>
