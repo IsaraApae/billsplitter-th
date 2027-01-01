@@ -26,7 +26,7 @@ Phone first, one-handed, in restaurants and bars, on mobile data, often inside t
 
 - Create a split: scan or add items, choose people, discount / service / VAT / rounding, review, share.
 - Shared bill page, big bills (several bills from one outing), "What I owe", "Owed to you", shareable "who still owes" list, History, Friends, Me (profile, PromptPay, backup, appearance).
-- No accounts: drafts, friends, edit tokens and history live in the phone's localStorage. Those screens render on the client only.
+- No accounts: drafts, friends, edit tokens and history live in the phone's localStorage. An encrypted safety copy on the server brings them back if the browser erases them. Those screens render on the client only.
 - Next.js 16 on Vercel, Redis, Vercel Blob, Gemini over REST.
 - Light and dark appearance, with an Auto / Light / Dark picker on the Me page.
 - Interface copy is English; names, bill titles and receipt items are often Thai.
