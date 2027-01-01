@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { inBatches } from "@/lib/client/batches";
 import { getIam, getPicks, getSeen, madeHere, oweLink, setIam, takeOweLink } from "@/lib/client/storage";
-import { ORGANISER_ID } from "@/lib/calc";
+import { calculate, ORGANISER_ID } from "@/lib/calc";
+import { billDate } from "@/lib/draft";
 import { namesIn, unpaidPeople, whatIOwe, whoAmI, type LoadedBill, type OweGroup, type OweLine } from "@/lib/owed";
 import type { Person, SplitDoc } from "@/lib/types";
 import { PaidMark } from "./Payments";
@@ -54,6 +55,35 @@ function PayGroupSheet({ group, onClose, onPaid }: { group: OweGroup | null; onC
 
 type BillData = { doc: SplitDoc; paid: string[]; partial?: Record<string, number> };
 type Look = Pick<Person, "name" | "emoji" | "color">;
+
+/** The bills themselves, newest first: which ones these are, who made each, and a way to open them. */
+function SharedBills({ bills }: { bills: LoadedBill[] }) {
+  const list = [...bills].sort((a, b) => billDate(b.doc).getTime() - billDate(a.doc).getTime());
+  return (
+    <Section title="Bills friends shared with you">
+      <ul className="card rows overflow-hidden">
+        {list.map((b) => {
+          const from = b.doc.people.find((p) => p.id === ORGANISER_ID)?.name;
+          return (
+            <li key={b.id}>
+              <Link href={b.href} className="flex min-h-[60px] items-center gap-3 py-2 pr-3 pl-5">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold" {...langOf(b.doc.title)}>{b.doc.title}</span>
+                  <span className="block truncate text-[13px] text-ink-2">
+                    {billDate(b.doc).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+                    {from && ` · from ${from}`}
+                  </span>
+                </span>
+                <Money value={calculate(b.doc).total} currency={b.doc.currency} className="text-[17px] font-bold tracking-tight" />
+                <ChevronRight size={20} {...ICON} className="shrink-0 text-ink-3" aria-hidden />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
+  );
+}
 
 /** Requests at a time: a long list mustn't trip the server's rate limit (shared by everyone on a mobile network's address). */
 const AT_ONCE = 6;
@@ -219,32 +249,38 @@ export function WhatIOwe() {
 
   if (!known || choosing) {
     return (
-      <Section title="Who are you in these bills?">
-        <ul className="card rows overflow-hidden">
-          {choosable.map((p) => (
-            <li key={p.name}>
-              <button
-                type="button"
-                className="flex min-h-[56px] w-full items-center gap-3 px-5 text-left"
-                onClick={() => {
-                  setIam(p.name);
-                  setName(p.name);
-                  setChoosing(false);
-                }}
-              >
-                <Avatar person={p} size={36} />
-                <span className="truncate font-semibold" {...langOf(p.name)}>{p.name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-        {choosable.length === 0 && <p className="card p-5 text-center text-ink-2">Everyone in these bills has paid.</p>}
-        <p className="px-5 text-[13px] text-ink-2">
-          Everyone who still owes in these friends&apos; bills. Pick your name once; bills with that name count as yours.
-        </p>
-        <ShareButtons url={`${location.origin}${oweLink(bills.map((b) => b.id))}`} title="What I owe" text="What I owe" />
-        <p className="px-5 text-[13px] text-ink-2">One link for everyone in these bills: each person who opens it picks their name.</p>
-      </Section>
+      <div className="space-y-6">
+        <SharedBills bills={bills} />
+        {choosable.length === 0 ? (
+          <p className="card p-5 text-center text-ink-2">Everyone in these bills has paid.</p>
+        ) : (
+          <Section title="Who are you in these bills?">
+            <ul className="card rows overflow-hidden">
+              {choosable.map((p) => (
+                <li key={p.name}>
+                  <button
+                    type="button"
+                    className="flex min-h-[56px] w-full items-center gap-3 px-5 text-left"
+                    onClick={() => {
+                      setIam(p.name);
+                      setName(p.name);
+                      setChoosing(false);
+                    }}
+                  >
+                    <Avatar person={p} size={36} />
+                    <span className="truncate font-semibold" {...langOf(p.name)}>{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="px-5 text-[13px] text-ink-2">
+              Everyone who still owes in these friends&apos; bills. Pick your name once; bills with that name count as yours.
+            </p>
+            <ShareButtons url={`${location.origin}${oweLink(bills.map((b) => b.id))}`} title="What I owe" text="What I owe" />
+            <p className="px-5 text-[13px] text-ink-2">One link for everyone in these bills: each person who opens it picks their name.</p>
+          </Section>
+        )}
+      </div>
     );
   }
 
@@ -315,6 +351,8 @@ export function WhatIOwe() {
           }
         }}
       />
+
+      {count === 0 && <SharedBills bills={bills} />}
 
       {groups.map((g) => (
         <Section
