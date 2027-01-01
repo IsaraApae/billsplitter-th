@@ -89,7 +89,7 @@ The link preview friends see in chat:
   <img src="docs/screenshots/owe-who.jpg" alt="What I owe: Who are you in these bills?, with one Share / Copy link for everyone, light and dark" width="380">
   <img src="docs/screenshots/owe.jpg" alt="What I owe on a friend's phone, with Share and Copy link, light and dark" width="380">
   <img src="docs/screenshots/list.jpg" alt="The shareable who still owes list, with how long each person hasn't paid, light and dark" width="380">
-  <img src="docs/screenshots/me-paakeen.jpg" alt="Me page: the ป้าคีน (LINE) card, connected, with New link and Disconnect, light and dark" width="380">
+  <img src="docs/screenshots/me-paakeen.jpg" alt="Me page: the ป้าคีน (LINE) card, connected, with New link and Disconnect, and Backup below it, light and dark" width="380">
 </p>
 
 The shareable list's link preview, with the people and every unpaid bill by name:
