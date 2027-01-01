@@ -4,7 +4,7 @@ import { ChevronRight, PartyPopper, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { inBatches } from "@/lib/client/batches";
-import { getEditToken, getIam, getPicks, getSeen, oweLink, setIam, takeOweLink } from "@/lib/client/storage";
+import { getIam, getPicks, getSeen, madeHere, oweLink, setIam, takeOweLink } from "@/lib/client/storage";
 import { ORGANISER_ID } from "@/lib/calc";
 import { namesIn, unpaidPeople, whatIOwe, whoAmI, type LoadedBill, type OweGroup, type OweLine } from "@/lib/owed";
 import type { Person, SplitDoc } from "@/lib/types";
@@ -80,7 +80,7 @@ async function loadSeenBills(): Promise<{ bills: LoadedBill[]; failed: number }>
     }
   });
   // Bills this phone made are yours, not something you owe.
-  return { bills: [...out.values()].filter((b) => !getEditToken(b.id)), failed };
+  return { bills: [...out.values()].filter((b) => !madeHere(b.id)), failed };
 }
 
 const norm = (s: string) => s.normalize("NFC").trim().toLocaleLowerCase();
@@ -107,7 +107,7 @@ async function loadOtherBills(
       if (!r.ok) return;
       const d = (await r.json()) as { splits: (BillData & { id: string })[] };
       for (const o of d.splits) {
-        if (known.has(o.id) || out.has(o.id) || getEditToken(o.id)) continue;
+        if (known.has(o.id) || out.has(o.id) || madeHere(o.id)) continue;
         out.set(o.id, { id: o.id, doc: o.doc, paid: o.paid, partial: o.partial ?? {}, href: `/s/${o.id}` });
         const there = o.doc.people.find((p) => p.id !== "me" && (p.id === me.id || norm(p.name) === norm(me.name)));
         if (there) found[o.id] = there.id;

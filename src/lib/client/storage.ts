@@ -123,6 +123,9 @@ export function deleteHistory(id: string): void {
   save(HISTORY, getHistory().filter((h) => h.id !== id));
 }
 
+/** A bill made on this phone: it's in History, or its edit right is here (a restored History can lack those). */
+export const madeHere = (id: string): boolean => !!getEditToken(id) || getHistory().some((h) => h.id === id);
+
 // ---- Bills opened as a friend, for "What I owe"
 export interface SeenBill {
   id: string;
