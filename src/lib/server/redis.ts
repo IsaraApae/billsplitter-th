@@ -673,6 +673,11 @@ export async function recentOwnerSplits(owner: string, since: number, max = 20):
 
 // ---- "Who still owes" lists: one shareable link per organiser ---------------
 
+// A browser's encrypted safety copy (api/keep); the id is hashed, so the database alone doesn't say whose it is.
+const keepKey = (id: string) => `keep:${hash(id)}`;
+export const getKept = (id: string) => db().get<string>(keepKey(id));
+export const setKept = (id: string, sealed: string, seconds: number) => db().set(keepKey(id), sealed, { ex: seconds });
+
 const boardKey = (id: string) => `board:${id}`;
 const organiserBoardKey = (owner: string) => `organiser:${owner}:board`;
 

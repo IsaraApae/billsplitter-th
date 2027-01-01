@@ -2,20 +2,11 @@
 
 import { Download, Upload } from "lucide-react";
 import { useRef, useState } from "react";
-import { BACKUP_KEYS, backupSummary, makeBackup, mergeBackup, parseBackup, type BackupData } from "@/lib/backup";
+import { backupSummary, makeBackup, parseBackup } from "@/lib/backup";
 import { askConfirm } from "@/lib/client/confirm";
-import { load, save } from "@/lib/client/storage";
+import { readAll, restoreAll } from "@/lib/client/keep";
 import { toDay } from "@/lib/draft";
 import { Callout, ICON, Section } from "./ui";
-
-function readAll(): BackupData {
-  const data: BackupData = {};
-  for (const k of BACKUP_KEYS) {
-    const v = load<unknown>(k, undefined);
-    if (v !== undefined) data[k] = v;
-  }
-  return data;
-}
 
 /** Me page: save everything this phone keeps to a file, or restore it on another phone. */
 export function BackupSection() {
@@ -63,8 +54,7 @@ export function BackupSection() {
       confirmLabel: "Restore",
     });
     if (!ok) return;
-    const merged = mergeBackup(readAll(), backup.data);
-    for (const k of BACKUP_KEYS) if (merged[k] !== undefined) save(k, merged[k]);
+    restoreAll(backup.data);
     // Every page reads these on load.
     window.location.reload();
   }
@@ -73,8 +63,8 @@ export function BackupSection() {
     <Section title="Backup">
       <div className="card space-y-3.5 p-5">
         <p className="text-[15px] text-ink-2">
-          Your splits, friends and the right to edit your splits are kept on this phone only. Save a backup to move
-          them to a new phone.
+          Your splits, friends and the right to edit your splits are kept in this browser, with an encrypted safety
+          copy that comes back by itself if the browser erases them. Save a backup to move them to a new phone.
         </p>
         <div className="grid grid-cols-2 gap-2.5">
           <button type="button" className="btn-secondary h-12 px-3 whitespace-nowrap" onClick={saveBackup}>

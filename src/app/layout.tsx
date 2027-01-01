@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { ConfirmHost } from "@/components/ConfirmHost";
+import { KeepSafe } from "@/components/KeepSafe";
 import { Meadow } from "@/components/Meadow";
 import { NavLinks } from "@/components/NavLinks";
 import { siteUrl } from "@/lib/site";
@@ -103,6 +104,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </div>
         <NavLinks />
         <ConfirmHost />
+        <KeepSafe />
         <script dangerouslySetInnerHTML={{ __html: swScript }} />
       </body>
     </html>
