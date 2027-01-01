@@ -135,10 +135,8 @@ export interface SeenBill {
 }
 
 const SEEN = "bs:seen";
-/** billId → who I am in it (person id), once picked there */
-const PICKS = "bs:picks";
-/** the name I go by in friends' bills */
-const IAM = "bs:iam";
+/** the name I go by in friends' bills: only ever one tapped in "Who are you?" (an older "bs:iam" could be the app's own guess) */
+const IAM = "bs:me";
 
 export function getSeen(): SeenBill[] {
   const s = load<SeenBill[]>(SEEN, []);
@@ -149,10 +147,6 @@ export function getSeen(): SeenBill[] {
 /** A bill someone else made was opened here (newest first, up to 100). */
 export function rememberSeen(id: string, kind: SeenBill["kind"]): void {
   save(SEEN, [{ id, kind, at: Date.now() }, ...getSeen().filter((s) => s.id !== id)].slice(0, 100));
-}
-
-export function getPicks(): Record<string, string> {
-  return load<Record<string, string>>(PICKS, {});
 }
 
 export function getIam(): string | null {
@@ -177,12 +171,6 @@ export function takeOweLink(search: string): boolean {
   const ids = /^[\w,-]+$/.test(q.get("b") ?? "") ? q.get("b")!.split(",").filter(Boolean).slice(0, 100) : [];
   for (const id of [...ids].reverse()) rememberSeen(id, "split");
   return ids.length > 0;
-}
-
-/** I picked myself in a bill (to pay or upload a slip): remember who, and my name. */
-export function rememberMe(billId: string, personId: string, name?: string): void {
-  save(PICKS, { ...getPicks(), [billId]: personId });
-  if (name && !getIam()) setIam(name);
 }
 
 // ---- This phone's organiser id (random): friends' "What I owe" finds all your bills by it, and it

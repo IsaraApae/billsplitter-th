@@ -4,7 +4,7 @@ import { ChevronRight, PartyPopper, ReceiptText } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { inBatches } from "@/lib/client/batches";
-import { getIam, getPicks, getSeen, madeHere, oweLink, setIam, takeOweLink } from "@/lib/client/storage";
+import { getIam, getSeen, madeHere, oweLink, setIam, takeOweLink } from "@/lib/client/storage";
 import { calculate, ORGANISER_ID } from "@/lib/calc";
 import { billDate } from "@/lib/draft";
 import { namesIn, unpaidPeople, whatIOwe, whoAmI, type LoadedBill, type OweGroup, type OweLine } from "@/lib/owed";
@@ -123,13 +123,12 @@ const norm = (s: string) => s.normalize("NFC").trim().toLocaleLowerCase();
 async function loadOtherBills(
   seen: LoadedBill[],
   name: string | null,
-  picks: Record<string, string>,
 ): Promise<{ bills: LoadedBill[]; picks: Record<string, string> }> {
   const known = new Set(seen.map((b) => b.id));
   const out = new Map<string, LoadedBill>();
   const found: Record<string, string> = {};
   await inBatches(seen, AT_ONCE, async (b) => {
-    const me = whoAmI(b.doc, name, picks[b.id]);
+    const me = whoAmI(b.doc, name);
     if (!me) return;
     try {
       const q = new URLSearchParams({ person: me.id });
@@ -162,7 +161,6 @@ export function WhatIOwe() {
   const [failed, setFailed] = useState(0);
   const [name, setName] = useState<string | null>(getIam);
   const [choosing, setChoosing] = useState(false);
-  const [picks] = useState(getPicks);
   const [paying, setPaying] = useState<string | null>(null);
   // Bumped after a slip is accepted, to reload everything.
   const [version, setVersion] = useState(0);
@@ -185,17 +183,17 @@ export function WhatIOwe() {
   useEffect(() => {
     if (!bills) return;
     let cancelled = false;
-    loadOtherBills(bills, name, picks).then((o) => !cancelled && setOthers(o));
+    loadOtherBills(bills, name).then((o) => !cancelled && setOthers(o));
     return () => {
       cancelled = true;
     };
-  }, [bills, name, picks]);
+  }, [bills, name]);
 
   // "Who are you?": everyone who still owes something, in these bills and in
   // the same organisers' other bills (people who've paid don't show).
   // Only asked for when the list is shown: once they've picked their name it isn't needed.
   const [unpaid, setUnpaid] = useState<Look[] | null>(null);
-  const asking = !!bills && (choosing || !(!!name || Object.keys(picks).some((id) => bills.some((b) => b.id === id))));
+  const asking = !!bills && (choosing || !name);
   useEffect(() => {
     if (!bills || !asking) return;
     let cancelled = false;
@@ -242,12 +240,12 @@ export function WhatIOwe() {
     );
   }
 
-  const groups = whatIOwe([...bills, ...others.bills], name, { ...others.picks, ...picks });
-  const known = !!name || Object.keys(picks).some((id) => bills.some((b) => b.id === id));
+  const groups = whatIOwe([...bills, ...others.bills], name, others.picks);
   const people = namesIn(bills);
-  const choosable = unpaid ?? unpaidPeople(bills);
+  // Everyone in these bills, also who's paid, then others who owe in the same friends' other bills.
+  const choosable = [...people, ...(unpaid ?? []).filter((u) => !people.some((p) => norm(p.name) === norm(u.name)))];
 
-  if (!known || choosing) {
+  if (!name || choosing) {
     return (
       <div className="space-y-6">
         <SharedBills bills={bills} />
@@ -274,7 +272,7 @@ export function WhatIOwe() {
               ))}
             </ul>
             <p className="px-5 text-[13px] text-ink-2">
-              Everyone who still owes in these friends&apos; bills. Pick your name once; bills with that name count as yours.
+              Tap your name to see what you owe. It&apos;s only used once you pick it, and you can change it later.
             </p>
             <ShareButtons url={`${location.origin}${oweLink(bills.map((b) => b.id))}`} title="What I owe" text="What I owe" />
             <p className="px-5 text-[13px] text-ink-2">One link for everyone in these bills: each person who opens it picks their name.</p>
